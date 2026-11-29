@@ -492,7 +492,7 @@ const CONTENT = {"units":[{"id":"k4a","sub":"漢字","vol":"4年上","round":-3,
 <script>
 (function(){
 "use strict";
-const APP_VER="1.30.0";
+const APP_VER="1.31.0";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const DAY=86400000;
@@ -512,7 +512,7 @@ const SUBS=["社会","漢字","ことば"].filter(x=>UNITS.some(u=>u.sub===x));
 const KEY="gakushu-v1";            // このアプリの記録
 const OLD_KEY="shakai5b-drill-v1"; // 旧「社会 暗記ドリル」の記録（同じアドレスの下なら読める）
 const SUB_CHUNK={"社会":20,"漢字":20};
-const DEF={round:ROUNDS[ROUNDS.length-1],cap:60,chunk:20,back:10,goalNew:20,rest:2,rndS:false,rndK:true,rndW:false,cardOn:true,wordCardOnly:true,socDesc:false,wtDow:6,sound:true,testDate:"",iv:[1,3,7,14,30,60,120],deepN:20,deepK:30,revN:20,lap1:""};
+const DEF={round:ROUNDS[ROUNDS.length-1],cap:60,chunk:20,back:10,goalNew:20,rest:2,rndS:false,rndK:true,rndW:false,cardOn:true,wordCardOnly:true,socDesc:false,wtDow:6,sound:true,testDate:"",iv:[1,3,7,14,30,60,120],deepN:20,deepK:30,revN:20,revS:40,lap1:""};
 let S={schema:1,log:[],cfg:{},meta:{},days:{},badges:{},tests:[]}; // log: [id, g(2=○,1=△,0=×), t(ms), src]
 let storageOk=true;
 var CAP_FROM=Date.UTC(2026,9,21,5,0);
@@ -673,19 +673,55 @@ function reviewDoneBySub(){const seen=new Set(),c={};todayEntries().forEach(a=>{
    1日の目安（cap）までが復習の輪、こえた分は積み上げの輪 */
 const REV_PREV_RATE=0.2;
 function revN(){return Number(cfg("revN"))||20;}
+/* 1.31.0 社会の復習は「テストに出る順」：
+   ふだんの週＝先週の回（前の社会の回）8割・広い範囲（いまの組分け範囲の、先週より前の回。印つき→長く出ていない順）2割。
+   先週の回の順：①今週まだ出ていなくて最後の答えが×・△（まだ解いていない語もここ）②今週まだ出ていない残り ③今週×・△だった語（別の日にもう一度）。
+   週テストの前日は全部を先週の回から。組分けテストなどの7日前からは、テスト範囲の回から均等に。
+   予定の日（忘却曲線）は、社会の復習の並びには使わない。数は社会だけ別（revS。はじめは1日40語・1回40語） */
+function revS(){return Number(cfg("revS"))||40;}
+function revNof(sub){return sub===LAP_SUB?revS():revN();}
+function capOther(){return Math.max(0,cfg("cap")-20);}   // 漢字・ことばの目安（合わせて）。cap 60 → 40
+function weekStart(){const ts=todayStart();const st=(Number(cfg("wtDow"))+1)%7;return addDays(ts,-((new Date(ts).getDay()-st+7)%7));}
+function socPrevUnit(){const r=lapRound();const l=UNITS.filter(u=>u.sub===LAP_SUB&&!u.past&&u.round<r);return l.length?l.reduce((a,b)=>a.round>b.round?a:b):null;}
+function socParts(){const ts=todayStart(),ws=weekStart();
+  const lt=it=>ST[it.id]?ST[it.id].lastT:0,mk=it=>isMarked(ST[it.id])?1:0,sq=it=>Number(it.id.slice(-3));
+  const lastOk=it=>{const s=ST[it.id];return !!s&&s.seq[s.seq.length-1]===2;};
+  const wideSort=(a,b)=>mk(b)-mk(a)||lt(a)-lt(b)||UNIT[b.u].round-UNIT[a.u].round||sq(a)-sq(b);
+  const soc=ITEMS.filter(it=>{const u=UNIT[it.u];return u.sub===LAP_SUB&&!u.past&&lt(it)<ts&&!lapCovers(it);});
+  const t=nextTest();
+  if(t&&t.days<=7&&t.cycle>=0){   // テストの7日前から：テスト範囲の回から均等に
+    const us=rangeUnits().filter(u=>u.sub===LAP_SUB&&!u.past);const ls=us.map(u=>soc.filter(it=>it.u===u.id).sort(wideSort));
+    const out=[];for(let k=0;ls.some(l=>k<l.length);k++)ls.forEach(l=>{if(k<l.length)out.push(l[k]);});
+    return {soc:1,due:out,mk:[],past:[],lab:[t.cycle===0?"これまでの範囲":"組分け範囲",""]};}
+  const pu=socPrevUnit();if(!pu)return {soc:1,due:[],mk:[],past:soc.sort(wideSort),lab:["","広い範囲"]};
+  const P=soc.filter(it=>it.u===pu.id);
+  const c1=P.filter(it=>lt(it)<ws&&!lastOk(it)).sort((a,b)=>(ST[b.id]?ST[b.id].w:99)-(ST[a.id]?ST[a.id].w:99)||sq(a)-sq(b));
+  const c2=P.filter(it=>lt(it)<ws&&lastOk(it)).sort((a,b)=>lt(a)-lt(b)||sq(a)-sq(b));
+  const c3=P.filter(it=>lt(it)>=ws&&!lastOk(it)).sort((a,b)=>lt(a)-lt(b)||sq(a)-sq(b));
+  const cu=UNIT[lapItems().length?lapItems()[0].u:pu.id];
+  let W=soc.filter(it=>{const u=UNIT[it.u];return u.cycle===cu.cycle&&u.round<pu.round;}).sort(wideSort);
+  const old=soc.filter(it=>{const u=UNIT[it.u];return u.round<pu.round&&u.cycle!==cu.cycle;});
+  if(W.length){const om=old.filter(it=>mk(it)).sort(wideSort);if(om.length)W.splice(Math.min(3,W.length),0,om[0]);}   // それより前の回は、印つきを1語
+  else W=old.sort(wideSort);
+  return {soc:1,due:c1.concat(c2,c3),mk:[],past:isLapEve()?[]:W,lab:["先週の回（第"+pu.round+"回）","広い範囲"]};}
 function revParts(sub,due){const ts=todayStart();if(sub===LAP_SUB&&lapGate())return {due:[],mk:[],past:[]};
+  if(sub===LAP_SUB)return socParts();
   due=(due||dueList()).filter(it=>UNIT[it.u].sub===sub);const ds=new Set(due.map(it=>it.id));
   const mk=ITEMS.filter(it=>{if(UNIT[it.u].sub!==sub||ds.has(it.id))return false;const s=ST[it.id];return isMarked(s)&&!s.hof&&s.lastT<ts&&!inDeck(it)&&!lapCovers(it);}).sort((a,b)=>ST[b.id].w-ST[a.id].w||ST[a.id].lastT-ST[b.id].lastT);
   return {due,mk,past:pastPool(sub)};}
 function revPick(sub,n,parts){const p=parts||revParts(sub);const A=p.due.concat(p.mk),B=p.past;
   const nb0=Math.min(B.length,Math.round(n*REV_PREV_RATE));const na=Math.min(A.length,n-nb0);const nb=Math.min(B.length,n-na);
-  const a=A.slice(0,na),b=B.slice(0,nb);const nd=Math.min(na,p.due.length);return {list:a.concat(b),nDue:nd,nMk:na-nd,nPast:nb,avail:A.length+B.length};}
-function revBreak(pk){return [pk.nDue?"予定の語 "+pk.nDue:"",pk.nMk?"印つき "+pk.nMk:"",pk.nPast?"前の範囲 "+pk.nPast:""].filter(Boolean).join("・");}
-function startReview(sub,n){const pk=revPick(sub,n||revN());if(!pk.list.length){view.sess=null;render();return;}
+  const a=A.slice(0,na),b=B.slice(0,nb);const nd=Math.min(na,p.due.length);return {list:a.concat(b),nDue:nd,nMk:na-nd,nPast:nb,avail:A.length+B.length,lab:p.lab};}
+function revBreak(pk){if(pk.lab)return [pk.nDue?pk.lab[0]+" "+pk.nDue:"",pk.nPast?pk.lab[1]+" "+pk.nPast:""].filter(Boolean).join("・");
+  return [pk.nDue?"予定の語 "+pk.nDue:"",pk.nMk?"印つき "+pk.nMk:"",pk.nPast?"前の範囲 "+pk.nPast:""].filter(Boolean).join("・");}
+function startReview(sub,n){const pk=revPick(sub,n||revNof(sub));if(!pk.list.length){view.sess=null;render();return;}
   startSession(arrange(pk.list).map(it=>it.id),{src:"review",re:"review",title:sub+"の復習",rev:sub});}
-function reviewPlan(){reviewQuota();const total=cfg("cap")+extraToday;const done=reviewDoneBySub();const due=dueList();const per={};
+function reviewLeft(){const rp=reviewPlan();return SUBS.reduce((n,sub)=>n+rp.per[sub].left,0);}
+function reviewPlan(){reviewQuota();const done=reviewDoneBySub();const due=dueList();const per={};
   SUBS.forEach(sub=>{const p=revParts(sub,due);per[sub]={parts:p,due:p.due,pool:p.mk.concat(p.past),done:done[sub]||0,alloc:0};});
-  let rest=total,open=SUBS.filter(sub=>per[sub].done+per[sub].due.length+per[sub].pool.length>0);
+  const sx=per[LAP_SUB];if(sx)sx.alloc=Math.min(revS(),sx.done+sx.due.length+sx.pool.length);
+  const total=capOther()+extraToday+(sx?sx.alloc:0);
+  let rest=capOther()+extraToday,open=SUBS.filter(sub=>sub!==LAP_SUB&&per[sub].done+per[sub].due.length+per[sub].pool.length>0);
   while(rest>0&&open.length){const share=Math.max(1,Math.floor(rest/open.length));let used=0;const next=[];
     open.forEach(sub=>{const x=per[sub];const need=x.done+x.due.length+x.pool.length-x.alloc;const g=Math.min(share,need,rest-used);if(g>0){x.alloc+=g;used+=g;}if(x.alloc<x.done+x.due.length+x.pool.length)next.push(sub);});
     rest-=used;if(!used)break;open=next;}
@@ -693,7 +729,7 @@ function reviewPlan(){reviewQuota();const total=cfg("cap")+extraToday;const done
   return {total,per};}
 function reviewsToday(){const set=new Set();todayEntries().forEach(a=>{if(a[3]==="review")set.add(a[0]);});return set.size;}
 let extraToday=0,extraDay=0;
-function reviewQuota(){if(extraDay!==todayStart()){extraDay=todayStart();extraToday=0;}return Math.max(0,cfg("cap")+extraToday-reviewsToday());}
+function reviewQuota(){if(extraDay!==todayStart()){extraDay=todayStart();extraToday=0;}return Math.max(0,capOther()+revS()+extraToday-reviewsToday());}
 function testList(){const list=TESTS.map(t=>({date:t.date,name:t.name,cycle:t.cycle}));const c=cfg("testDate");
   if(c&&!list.some(t=>t.date===c))list.push({date:c,name:"テスト",cycle:-1});
   const ts=todayStart();return list.map(t=>{const ms=new Date(t.date+"T00:00:00").getTime();return Object.assign(t,{ms,days:Math.round((ms-ts)/DAY)});}).filter(t=>isFinite(t.ms)).sort((a,b)=>a.ms-b.ms);}
@@ -891,7 +927,7 @@ function render(){const inSess=!!view.sess;
   if(view.cmp.mode!=="off"){renderCmp();return;}
   if(view.tab==="home")renderHome();else if(view.tab==="units")renderUnits();else if(view.tab==="order")renderOrder();else if(view.tab==="tips")renderTips();else if(view.tab==="badges")renderBadges();else if(view.tab==="mock")renderMock();else renderNotes();}
 function updateCounts(){$("#hdRange").textContent=curVol()+" 第"+curRound()+"回";
-  $("#cntNew").textContent=newList().length;$("#cntDue").textContent=dueList().length;
+  $("#cntNew").textContent=newList().length;$("#cntDue").textContent=reviewLeft();
   $("#cntToday").textContent=todayEntries().filter(a=>ITEM[a[0]]).length;}
 
 /* ======================================================
@@ -915,8 +951,8 @@ function todaySteps(){const steps=[];const chunk=cfg("chunk");const rs="第"+cur
     sub:(dkLeft.length<dk.length?"全"+dk.length+"語のうち、今日まだ解いていない語。":"毎日、"+rs+"のカード全部を1回ずつ。")+(cfg("rndW")?"順番はばらばらに出る":"カードの順に出る"),
     act:()=>startSession(arrange(deckLeft()).map(it=>it.id),{src:"deck",title:"ことば "+rs+"のカード"})}:null;
   // 復習：教科ごと。予定の語を先に、空いた分を前の範囲の語でうめる（1日の目安 cap を教科で分ける）
-  const sRev=SUBS.map(sub=>{const x=rp.per[sub];if(!x.left)return null;const n=Math.min(revN(),x.left);const pk=revPick(sub,n,x.parts);if(!pk.list.length)return null;
-    return {cat:sub,grp:"cur",rev:1,short:"復習 "+x.left,label:sub+"の復習 "+pk.list.length+"語",sub:revBreak(pk)+"。×は3問あと・△は6問あとにもう一度（○になるまで）。きょうの"+sub+"の復習は、あと"+x.left+"語",
+  const sRev=SUBS.map(sub=>{const x=rp.per[sub];if(!x.left)return null;const n=Math.min(revNof(sub),x.left);const pk=revPick(sub,n,x.parts);if(!pk.list.length)return null;
+    return {cat:sub,grp:"cur",rev:1,short:"復習 "+x.left,label:sub+"の復習 "+pk.list.length+"語",sub:revBreak(pk)+"。×は3問あと・△は6問あとにもう一度（○になるまで）。きょうの"+sub+"の復習は、あと"+x.left+"語"+(pk.lab&&pk.lab[1]?"。先週の回を先に、広い範囲を2割":""),
       act:()=>startReview(sub,n)};}).filter(Boolean);
   sNew.concat([sDeck],sRev).forEach(s=>{if(s)steps.push(s);});
   return {steps,due,quota,nw,weak,back,rp,deck:dk,deckLeft:dkLeft};}
@@ -927,7 +963,7 @@ function catMenu(sub,t){const mine=t.steps.filter(s=>s.cat===sub);const cur=mine
   /* 社会の最初の1周目のあいだは、1周目だけ */
   if(sub===LAP_SUB&&lapGate())return [{title:"通常回　第"+lapRound()+"回",steps:cur}];
   /* 復習：きょうの目安を達成したあとも、何度でも（解いた数は積み上げの輪に入る） */
-  if(!cur.some(s=>s.rev)){const pk=revPick(sub,revN());if(pk.list.length)cur.push({ex:1,rev:1,label:sub+"の復習　"+pk.list.length+"語",sub:"きょうの目安は達成。何度でもできて、解いた数は積み上げの輪に入る（"+revBreak(pk)+"）",act:()=>startReview(sub,revN())});}
+  if(!cur.some(s=>s.rev)){const pk=revPick(sub,revNof(sub));if(pk.list.length)cur.push({ex:1,rev:1,label:sub+"の復習　"+pk.list.length+"語",sub:"きょうの目安は達成。何度でもできて、解いた数は積み上げの輪に入る（"+revBreak(pk)+"）",act:()=>startReview(sub,revNof(sub))});}
   const tk="苦手な問題（印つきの語から）を、○が2回続くまでくり返す（回数の上限なし）。全部の問題が外れたら終わり";
   const dc=focusCount(sub,"cur","tokoton");
   if(dc)cur.push({ex:1,label:"とことん練習　"+Math.min(deepN(),dc)+"問",sub:focusRangeName("cur",sub)+"の"+tk,act:()=>startDeep(sub,"cur")});
@@ -1042,8 +1078,8 @@ function renderSessDone(){const q=view.sess;const el=$("#sess");const n=q.result
     h+='<p class="mt'+(rest?"":" grn")+'"><b>'+(rest?(esc(lapTitle(q.lap))+"　のこり "+rest+"語"):(esc(lapTitle(q.lap))+"　おわり！"))+'</b></p>';}
   if(q.stack){const sp=stackPool();if(sp.list.length)nx=sp.list.length;}
   if(q.more){const l=moreDue();if(l.length)nx=l.length;h+='<p class="mt'+(l.length?"":" grn")+'"><b>'+(l.length?"予定の日が来ている語　のこり "+l.length+"語":"予定の日が来ている語は、ぜんぶ終わった！")+'</b></p>';}
-  let revL="";if(q.rev){const pk=revPick(q.rev,revN());if(pk.list.length){nx=pk.list.length;const pr=revParts(q.rev);const ra=pr.due.length+pr.mk.length;revL="続けて"+pk.list.length+"語（"+(ra?"予定の語・印つき のこり"+ra+"語":"前の範囲から")+"）";}}
-  let per=q.rev?revN():q.stack||q.more?cfg("chunk"):LAP_CHUNK,unit="語";
+  let revL="";if(q.rev){const pk=revPick(q.rev,revNof(q.rev));if(pk.list.length){nx=pk.list.length;const pr=revParts(q.rev);const ra=pr.due.length+pr.mk.length;revL="続けて"+pk.list.length+"語（"+(pr.soc?(ra?(pr.lab[0]||"テスト範囲")+" きょうの のこり"+ra+"語":"広い範囲から"):(ra?"予定の語・印つき のこり"+ra+"語":"前の範囲から"))+"）";}}
+  let per=q.rev?revNof(q.rev):q.stack||q.more?cfg("chunk"):LAP_CHUNK,unit="語";
   if(q.focus){const fl=focusList(q.focus.sub,q.focus.kind,re);if(fl.length)nx=fl.length;per=re==="tokoton"?(q.focus.kind==="cur"?deepN():deepK()):FOCUS_N;unit="問";}
   /* もう一度：集中練習は「まだあやしい問題をとことん」、とことん練習は「まだの問題を続ける」、ほかは「△と×をもう一度」 */
   const rLabel=re==="focus"?(left.length?"まだあやしい"+left.length+"問をとことん":""):re==="tokoton"?(left.length?"まだの"+left.length+"問を続ける":""):(missed.length?"△と×の"+missed.length+"語をもう一度":"");
@@ -1051,7 +1087,7 @@ function renderSessDone(){const q=view.sess;const el=$("#sess");const n=q.result
   h+='<div class="row mt2">'+(nx?'<button class="btn primary" id="dNext">'+(revL||'続けて'+Math.min(per,nx)+unit+'（のこり'+nx+unit+'）')+'</button>':"")+(rLabel?'<button class="btn'+(nx?"":" primary")+'" id="dRetry">'+rLabel+'</button>':"")+'<button class="btn'+(rLabel||nx?"":" primary")+'" id="dHome">'+esc(home)+'</button></div></div>';
   el.innerHTML=h;
   const rt=$("#dRetry");if(rt)rt.addEventListener("click",()=>{if(fx)startDeep(q.focus.sub,q.focus.kind,left);else startSession(shuffle(missed.map(r=>r.id)),{src:q.src,title:q.title,kanji:q.kanji,lap:q.lap,stack:q.stack,more:q.more,re:q.re});});
-  const dn=$("#dNext");if(dn)dn.addEventListener("click",()=>{if(q.focus){if(re==="tokoton")startDeep(q.focus.sub,q.focus.kind);else startFocus(q.focus.sub,q.focus.kind);}else if(q.rev)startReview(q.rev,revN());else if(q.more)startMore();else if(q.stack)startStack();else startLap(q.lap);});
+  const dn=$("#dNext");if(dn)dn.addEventListener("click",()=>{if(q.focus){if(re==="tokoton")startDeep(q.focus.sub,q.focus.kind);else startFocus(q.focus.sub,q.focus.kind);}else if(q.rev)startReview(q.rev,revNof(q.rev));else if(q.more)startMore();else if(q.stack)startStack();else startLap(q.lap);});
   const db=$("#dBadge");if(db)db.addEventListener("click",()=>{view.sess=null;switchTab("badges");});
   $("#dHome").addEventListener("click",()=>{view.sess=null;view.cat=q.cat||null;switchTab("home");});
   playFx();}
@@ -1144,10 +1180,11 @@ function renderNotes(){const el=$("#tab-notes");const nt=view.notes;
     +'<div class="lbl">社会のまとめ・記述の問題（理由を説明する問題など。回べつの「まとめ・記述」でいつでも練習できる）</div><div class="chips">'+[[0,"出さない"],[1,"1周・復習にも出す"]].map(x=>'<button class="chip'+(!!cfg("socDesc")===!!x[0]?" on":"")+'" data-socdesc="'+x[0]+'">'+x[1]+'</button>').join("")+'</div>'
     +'<p class="muted small">「塾のカードがある語だけ」が当面の設定。「すべての語」にすると、ドリルのカードの語も出る。</p>'
     +'<div class="lbl">新しい語の輪の目標（1日）</div><div class="chips">'+[10,20,30].map(n=>'<button class="chip'+(cfg("goalNew")===n?" on":"")+'" data-goal="'+n+'">'+n+'語</button>').join("")+'</div>'
-    +'<div class="lbl">1日の復習の目安（復習の輪の目標。こえて解いた分は積み上げの輪）</div><div class="chips">'+[40,60,80,100].map(n=>'<button class="chip'+(cap===n?" on":"")+'" data-cap="'+n+'">'+n+'語</button>').join("")+'</div>'
+    +'<div class="lbl">社会の復習（1日の目安と、1回の語数。8割が先週の回、2割が広い範囲）</div><div class="chips">'+[20,30,40,50,60].map(n=>'<button class="chip'+(revS()===n?" on":"")+'" data-revs="'+n+'">'+n+'語</button>').join("")+'</div>'
+    +'<div class="lbl">漢字・ことばの復習の目安（1日。2教科を合わせて）。社会と合わせた数が復習の輪の目標で、こえて解いた分は積み上げの輪</div><div class="chips">'+[40,60,80,100].map(n=>'<button class="chip'+(cap===n?" on":"")+'" data-cap="'+n+'">'+(n-20)+'語</button>').join("")+'</div>'
     +'<div class="lbl">積み上げの輪の目標（1日。復習で目安をこえて解いた語）</div><div class="chips">'+[5,10,15,20].map(n=>'<button class="chip'+(cfg("back")===n?" on":"")+'" data-back="'+n+'">'+n+'語</button>').join("")+'</div>'
     +'<div class="lbl">お休み券（休んでも連続がとぎれない日数）</div><div class="chips">'+[0,1,2,3].map(n=>'<button class="chip'+(cfg("rest")===n?" on":"")+'" data-rest="'+n+'">'+(n?"月に"+n+"日":"なし")+'</button>').join("")+'</div>'
-    +'<div class="lbl">復習の1回の語数（出し直しは数に入らない）</div><div class="chips">'+[10,20,30].map(n=>'<button class="chip'+(revN()===n?" on":"")+'" data-revn="'+n+'">'+n+'語</button>').join("")+'</div>'
+    +'<div class="lbl">漢字・ことばの復習の1回の語数（出し直しは数に入らない）</div><div class="chips">'+[10,20,30].map(n=>'<button class="chip'+(revN()===n?" on":"")+'" data-revn="'+n+'">'+n+'語</button>').join("")+'</div>'
     +'<div class="lbl">とことん練習の問題数：通常回（いまの回）</div><div class="chips">'+[10,20,30].map(n=>'<button class="chip'+(deepN()===n?" on":"")+'" data-deep="'+n+'">'+n+'問</button>').join("")+'</div>'
     +'<div class="lbl">とことん練習の問題数：組分け回</div><div class="chips">'+[20,30,40].map(n=>'<button class="chip'+(deepK()===n?" on":"")+'" data-deepk="'+n+'">'+n+'問</button>').join("")+'</div>'
     +'<div class="lbl">バッジの音</div><div class="chips">'+[[1,"あり"],[0,"なし"]].map(x=>'<button class="chip'+(!!cfg("sound")===!!x[0]?" on":"")+'" data-sound="'+x[0]+'">'+x[1]+'</button>').join("")+'</div>'
@@ -1174,6 +1211,7 @@ function renderNotes(){const el=$("#tab-notes");const nt=view.notes;
   el.querySelectorAll("[data-deepk]").forEach(b=>b.addEventListener("click",()=>{setCfg("deepK",Number(b.dataset.deepk));renderNotesKeep();}));
   el.querySelectorAll("[data-revn]").forEach(b=>b.addEventListener("click",()=>{setCfg("revN",Number(b.dataset.revn));renderNotesKeep();}));
   el.querySelectorAll("[data-goal]").forEach(b=>b.addEventListener("click",()=>{setCfg("goalNew",Number(b.dataset.goal));render();}));
+  el.querySelectorAll("[data-revs]").forEach(b=>b.addEventListener("click",()=>{setCfg("revS",Number(b.dataset.revs));render();}));
   el.querySelectorAll("[data-cap]").forEach(b=>b.addEventListener("click",()=>{setCfg("cap",Number(b.dataset.cap));render();}));
   el.querySelectorAll("[data-cardon]").forEach(b=>b.addEventListener("click",()=>{setCfg("cardOn",b.dataset.cardon==="1");renderNotesKeep();}));
   el.querySelectorAll("[data-wonly]").forEach(b=>b.addEventListener("click",()=>{setCfg("wordCardOnly",b.dataset.wonly==="1");applyItemFilter();updateCounts();renderNotesKeep();}));
@@ -1914,7 +1952,7 @@ window.addEventListener("pagehide",()=>reconcile());
 window.addEventListener("pageshow",e=>{if(e.persisted)syncWake();});
 window.addEventListener("online",syncWake);window.addEventListener("offline",()=>paintSync());
 syncStart();
-window.__drill={revPick,revParts,startReview,lapGate,lap1Rounds,deepK,revN,unitItems,lapRound,descItems,moreDue,startMore,reviewPlan,pastPool,smpStatus,smpVisible,stackPool,stackToday,stackOpen,isHof,lapState,lapSafe,isLapEve,startLap,inLap,SECRETS,startSession,PAST_UNITS,setsForUnit,backOrder,dcards:{DCARDS,dcardHtml,unitDeck},cards:{CD,cardFor,openCardViewer,closeCardViewer,get ITEM_CARDS(){return ITEM_CARDS;},get CARD(){return CARD;}},todayMissed,arrange,isRnd,todaySteps,sync:{SY,reconcile,stateDiff,mergeState,syncStart},weeklyBests,openSheet,closeSheet,MOCKS,get view(){return view;},fx:{CE,openCele,playFx,badgeRank,get actx(){return actx;},get ids(){return fxIds;}},rings,badgeDefs,checkBadges,streakInfo,achievedFn,dayKey,nextTest,testList,backlogList,get S(){return S;},get ST(){return ST;},rebuild,applyEntry,newList,dueList,weakList,kanjiList,deckList,deckLeft,inDeck,applyItemFilter,CARD_IDS,get ITEMS(){return ITEMS;},ALL_ITEMS,mergeEntries,exportText,cfg,reviewQuota,focus:{fsrsAll,focusList,focusAt,focusR,focusRangeName,focusIn,startFocus,startDeep,reGap,reCleared,catMenu,kumiName,subRound,curUnsolved,SKIP:()=>SKIP}};
+window.__drill={socParts,weekStart,reviewLeft,revS,revPick,revParts,startReview,lapGate,lap1Rounds,deepK,revN,unitItems,lapRound,descItems,moreDue,startMore,reviewPlan,pastPool,smpStatus,smpVisible,stackPool,stackToday,stackOpen,isHof,lapState,lapSafe,isLapEve,startLap,inLap,SECRETS,startSession,PAST_UNITS,setsForUnit,backOrder,dcards:{DCARDS,dcardHtml,unitDeck},cards:{CD,cardFor,openCardViewer,closeCardViewer,get ITEM_CARDS(){return ITEM_CARDS;},get CARD(){return CARD;}},todayMissed,arrange,isRnd,todaySteps,sync:{SY,reconcile,stateDiff,mergeState,syncStart},weeklyBests,openSheet,closeSheet,MOCKS,get view(){return view;},fx:{CE,openCele,playFx,badgeRank,get actx(){return actx;},get ids(){return fxIds;}},rings,badgeDefs,checkBadges,streakInfo,achievedFn,dayKey,nextTest,testList,backlogList,get S(){return S;},get ST(){return ST;},rebuild,applyEntry,newList,dueList,weakList,kanjiList,deckList,deckLeft,inDeck,applyItemFilter,CARD_IDS,get ITEMS(){return ITEMS;},ALL_ITEMS,mergeEntries,exportText,cfg,reviewQuota,focus:{fsrsAll,focusList,focusAt,focusR,focusRangeName,focusIn,startFocus,startDeep,reGap,reCleared,catMenu,kumiName,subRound,curUnsolved,SKIP:()=>SKIP}};
 })();
 
 </script>
