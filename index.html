@@ -492,7 +492,7 @@ const CONTENT = {"units":[{"id":"k4a","sub":"漢字","vol":"4年上","round":-3,
 <script>
 (function(){
 "use strict";
-const APP_VER="1.32.0";
+const APP_VER="1.33.0";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const DAY=86400000;
@@ -696,8 +696,11 @@ function socParts(){const ts=todayStart(),ws=weekStart();
   const t=nextTest();
   if(t&&t.days<=7&&t.cycle>=0){   // テストの7日前から：テスト範囲の回から均等に
     const us=rangeUnits().filter(u=>u.sub===LAP_SUB&&!u.past);const ls=us.map(u=>weekOrd(soc.filter(it=>it.u===u.id)));
-    const out=[];for(let k=0;ls.some(l=>k<l.length);k++)ls.forEach(l=>{if(k<l.length)out.push(l[k]);});
-    return {soc:1,due:out,mk:[],past:[],lab:[t.cycle===0?"これまでの範囲":"組分け範囲",""]};}
+    const mix=ls=>{const out=[];for(let k=0;ls.some(l=>k<l.length);k++)ls.forEach(l=>{if(k<l.length)out.push(l[k]);});return out;};
+    /* 組分けテストは、前の組分け範囲（1つ前のサイクルの回）からも3割ほど出る → 復習も7割・3割に分ける */
+    const pus=t.cycle>0?UNITS.filter(u=>u.sub===LAP_SUB&&!u.past&&u.cycle===t.cycle-1):[];
+    const pl=mix(pus.map(u=>weekOrd(soc.filter(it=>it.u===u.id))));const prs=pus.map(u=>u.round);
+    return {soc:1,due:mix(ls),mk:[],past:pl,rate:0.3,lab:[t.cycle===0?"これまでの範囲":"組分け範囲",pl.length?"前の組分け範囲（第"+Math.min.apply(null,prs)+"〜"+Math.max.apply(null,prs)+"回）":""]};}
   const pu=socPrevUnit();if(!pu)return {soc:1,due:[],mk:[],past:soc.sort(wideSort),lab:["","広い範囲"]};
   const P=soc.filter(it=>it.u===pu.id);
   const cu=UNIT[lapItems().length?lapItems()[0].u:pu.id];
@@ -712,7 +715,7 @@ function revParts(sub,due){const ts=todayStart();if(sub===LAP_SUB&&lapGate())ret
   const mk=ITEMS.filter(it=>{if(UNIT[it.u].sub!==sub||ds.has(it.id))return false;const s=ST[it.id];return isMarked(s)&&!s.hof&&s.lastT<ts&&!inDeck(it)&&!lapCovers(it);}).sort((a,b)=>ST[b.id].w-ST[a.id].w||ST[a.id].lastT-ST[b.id].lastT);
   return {due,mk,past:pastPool(sub)};}
 function revPick(sub,n,parts){const p=parts||revParts(sub);const A=p.due.concat(p.mk),B=p.past;
-  const nb0=Math.min(B.length,Math.round(n*REV_PREV_RATE));const na=Math.min(A.length,n-nb0);const nb=Math.min(B.length,n-na);
+  const nb0=Math.min(B.length,Math.round(n*(p.rate||REV_PREV_RATE)));const na=Math.min(A.length,n-nb0);const nb=Math.min(B.length,n-na);
   const a=A.slice(0,na),b=B.slice(0,nb);const nd=Math.min(na,p.due.length);return {list:a.concat(b),nDue:nd,nMk:na-nd,nPast:nb,avail:A.length+B.length,lab:p.lab};}
 function revBreak(pk){if(pk.lab)return [pk.nDue?pk.lab[0]+" "+pk.nDue:"",pk.nPast?pk.lab[1]+" "+pk.nPast:""].filter(Boolean).join("・");
   return [pk.nDue?"予定の語 "+pk.nDue:"",pk.nMk?"印つき "+pk.nMk:"",pk.nPast?"前の範囲 "+pk.nPast:""].filter(Boolean).join("・");}
@@ -960,7 +963,7 @@ function todaySteps(){const steps=[];const chunk=cfg("chunk");const rs="第"+cur
     act:()=>startSession(arrange(deckLeft()).map(it=>it.id),{src:"deck",title:"ことば "+rs+"のカード"})}:null;
   // 復習：教科ごと。予定の語を先に、空いた分を前の範囲の語でうめる（1日の目安 cap を教科で分ける）
   const sRev=SUBS.map(sub=>{const x=rp.per[sub];if(!x.left)return null;const n=Math.min(revNof(sub),x.left);const pk=revPick(sub,n,x.parts);if(!pk.list.length)return null;
-    return {cat:sub,grp:"cur",rev:1,short:"復習 "+x.left,label:sub+"の復習 "+pk.list.length+"語",sub:revBreak(pk)+"。×は3問あと・△は6問あとにもう一度（○になるまで）。きょうの"+sub+"の復習は、あと"+x.left+"語"+(pk.lab&&pk.lab[1]?"。先週の回を先に、広い範囲を2割":""),
+    return {cat:sub,grp:"cur",rev:1,short:"復習 "+x.left,label:sub+"の復習 "+pk.list.length+"語",sub:revBreak(pk)+"。×は3問あと・△は6問あとにもう一度（○になるまで）。きょうの"+sub+"の復習は、あと"+x.left+"語"+(pk.lab&&pk.lab[1]==="広い範囲"?"。先週の回を先に、広い範囲を2割":pk.lab&&pk.lab[1]?"。組分け範囲を7割、前の組分け範囲を3割":""),
       act:()=>startReview(sub,n)};}).filter(Boolean);
   sNew.concat([sDeck],sRev).forEach(s=>{if(s)steps.push(s);});
   return {steps,due,quota,nw,weak,back,rp,deck:dk,deckLeft:dkLeft};}
