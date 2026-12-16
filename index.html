@@ -492,7 +492,7 @@ const CONTENT = {"units":[{"id":"k4a","sub":"漢字","vol":"4年上","round":-3,
 <script>
 (function(){
 "use strict";
-const APP_VER="1.35.0";
+const APP_VER="1.36.0";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const DAY=86400000;
@@ -1298,7 +1298,9 @@ function roundStat(r){const us=new Set(UNITS.filter(u=>u.round===r).map(u=>u.id)
 
 /* バッジの一覧。ok＝いま条件を満たしているバッジの番号 */
 /* シークレットバッジの一覧。img は取り込んだ絵（カードと同じしくみ）。絵がない端末では big/small の文字のメダル */
-const SECRETS=[{key:"sx:nobu",unit:"s5b08",img:"xbadge-01",big:"天下",small:"布武",name:"信長の野望",cond:"第8回の社会（安土・桃山時代）の語を、ぜんぶ1回は解く"}];
+const SECRETS=[{key:"sx:nobu",unit:"s5b08",img:"xbadge-01",big:"天下",small:"布武",name:"信長の野望",cond:"第8回の社会（安土・桃山時代）の語を、ぜんぶ1回は解く"},
+  /* kumi＝この期間の組分けテストの記録があると届く、1回かぎりの記念のバッジ。記録を消すとバッジも消える */
+  {key:"sx:kyodai",kumi:["2026-12-07","2026-12-31"],img:"xbadge-02",big:"一番",small:"社会",name:"社会 校舎1番",cond:"12月13日の組分けテスト　社会で校舎1番の記念"}];
 function badgeDefs(){const ach=achievedFn();const st=streakInfo(ach);const today=todayStart();const defs=[];
   let ans=0;S.log.forEach(a=>{if(isAns(a))ans++;});
   let fix=0,lng=0,clr=0,kclr=0;ITEMS.forEach(it=>{const s=ST[it.id];if(!s)return;if(s.maxStage>=3)fix++;if(s.maxStage>=6)lng++;if(s.clr)clr++;if(s.kclr)kclr++;});
@@ -1333,7 +1335,9 @@ function badgeDefs(){const ach=achievedFn();const st=streakInfo(ach);const today
   defs.push({key:"wb",pre:"wb:",derived:true,cat:C5,cls:"shu",big:"最高",small:"週テスト",name:"週テスト\n自己ベスト",cond:"週テストで、どれかの教科か4科合計の点数が、これまでの最高をこえる。こえるたびにもらえる",ok:Object.keys(wb).map(id=>"wb:"+id),prog:null});
   defs.push({key:"ks",pre:"ks:",derived:true,cat:C5,cls:"shu",big:"S",small:"クラス",name:"組分け\nSクラス",cond:"組分けテストでSクラスになる。なるたびにもらえる",ok:S.tests.filter(t=>t.kind==="k"&&t.cls==="S").map(t=>"ks:"+t.id),prog:null});
   /* シークレットバッジ：取るまでは名前も条件も見せない（まちがいが残っていても、ぜんぶ1回解けばもらえる） */
-  SECRETS.forEach(x=>{const u=UNIT[x.unit];if(!u)return;const p=unitProgress(u);
+  SECRETS.forEach(x=>{if(x.kumi){const hit=S.tests.some(t=>t.kind==="k"&&String(t.d)>=x.kumi[0]&&String(t.d)<=x.kumi[1]);
+      one(x.key,"シークレット","nobu",x.big,x.small,x.name,x.cond,hit,null,{secret:true,img:x.img,derived:true,pre:x.key});return;}
+    const u=UNIT[x.unit];if(!u)return;const p=unitProgress(u);
     one(x.key,"シークレット","nobu",x.big,x.small,x.name,x.cond,p.total>0&&p.done>=p.total,null,{secret:true,img:x.img});});
   return {defs,st};}
 const plainName=d=>d.name.replace(/\n/g,"")+(d.sub?"（"+d.sub+"）":"");
