@@ -111,12 +111,12 @@ main{padding-top:16px}
 .card.revealed .alt{display:block}
 .yomi{display:none;font-size:.9rem;color:var(--ink2);letter-spacing:.06em;margin-bottom:4px}
 .card.revealed .yomi{display:block}
-.expl{display:none;width:100%;margin-top:12px;padding:10px 12px;background:var(--bg2);border-left:3px solid var(--ai);border-radius:0 8px 8px 0;font-size:.92rem;line-height:1.6}
+.expl{display:none;width:100%;margin-top:12px;padding:11px 14px;background:var(--ai-soft);border-left:4px solid var(--ai);border-radius:0 8px 8px 0;font-size:1rem;line-height:1.7;color:var(--ink)}
 .card.revealed .expl{display:block}
 .knote{display:none;margin-top:8px;padding:6px 10px;border-radius:6px;background:#fff1f0;color:#b3261e;font-weight:700;font-size:.95rem}
 .card.revealed .knote{display:block}
 .cmpg{margin-top:10px;font-size:.92rem}.cmpg div{padding:4px 0;border-top:1px dashed var(--ink2)}.cmpg b{color:var(--ai)}
-.expl-t{font-size:.72rem;font-weight:700;color:var(--ai);letter-spacing:.1em;margin-bottom:3px}
+.expl-t{font-size:.8rem;font-weight:800;color:var(--ai);letter-spacing:.1em;margin-bottom:4px}
 .expl p + p{margin-top:4px}
 .expl .pt{font-weight:700}
 .expl .pt::before{content:"★ ";color:var(--ki)}
@@ -451,7 +451,8 @@ p.bad,.small.bad{color:var(--shu);font-weight:700}
 .bigm .front .fimg{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);pointer-events:none;-webkit-user-drag:none;user-select:none}
 .shclip{position:absolute;inset:0;border-radius:50%;overflow:hidden;pointer-events:none}
 .m-nobu .cele-top{color:#FFD86B;letter-spacing:.14em}
-.qph{text-align:center;margin:10px 0 4px}.qph img{max-width:min(100%,340px);max-height:300px;border-radius:8px;border:1px solid var(--line)}.qph .cred{font-size:.68rem;margin-top:2px}img.phi{height:34px;vertical-align:middle;border-radius:4px}
+details.usec>summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;list-style:none;font-size:1.05rem}details.usec>summary::-webkit-details-marker{display:none}details.usec>summary b::before{content:"▶ ";color:var(--ai);font-size:.8em}details.usec[open]>summary b::before{content:"▼ "}
+.qph{text-align:center;margin:10px 0 4px;width:100%}.qph img{max-width:min(100%,340px);max-height:300px;border-radius:8px;border:1px solid var(--line)}.qph .cred{font-size:.68rem;margin-top:2px}img.phi{height:34px;vertical-align:middle;border-radius:4px}
 .qsym{display:flex;justify-content:center;margin:10px 0 2px;color:var(--ink)}svg.symi{vertical-align:-5px}.setbtn>span:last-child{flex:none;white-space:nowrap}
 </style>
 </head>
@@ -494,7 +495,7 @@ const CONTENT = {"units":[{"id":"k4a","sub":"漢字","vol":"4年上","round":-3,
 <script>
 (function(){
 "use strict";
-const APP_VER="1.66.0";
+const APP_VER="1.67.0";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const DAY=86400000;
@@ -950,7 +951,7 @@ function fmtDate(t){const d=new Date(t);return (d.getMonth()+1)+"月"+d.getDate(
 
 /* ---------- view state ---------- */
 const view={tab:"home",cat:null,sess:null,order:{mode:"list"},tips:{r:0},notes:{q:"",msg:""},banner:"",badgeSel:null,mock:{mode:"intro",id:null,ans:{},self:{}},ox:{mode:"off",list:[],i:0,ans:[],phase:"q",title:""},cmp:{mode:"off",list:[],i:0,ans:[],phase:"q",title:""},tf:{kind:"w",d:"",no:"",ma:"",ja:"",sc:"",so:"",cls:"",msg:"",err:false,del:null}};
-document.querySelectorAll(".tabs button").forEach(b=>{b.addEventListener("click",()=>{if(b.dataset.tab==="home")view.cat=null;switchTab(b.dataset.tab);});});   // 「きょう」のタブは、教科のボタンの画面にもどる
+document.querySelectorAll(".tabs button").forEach(b=>{b.addEventListener("click",()=>{if(b.dataset.tab==="home")view.cat=null;(view.order.geo=false,switchTab(b.dataset.tab));});});   // 「きょう」のタブは、教科のボタンの画面にもどる
 function switchTab(t){view.tab=t;view.sess=null;view.ox.mode="off";view.cmp.mode="off";if(t!=="home")view.cat=null;if(t==="order")view.order.mode="list";if(t==="mock"&&view.mock.mode==="result")view.mock.mode="intro";
   document.querySelectorAll(".tabs button").forEach(b=>{const on=b.dataset.tab===t;b.classList.toggle("on",on);b.setAttribute("aria-selected",on?"true":"false");});
   scrollTop();render();}
@@ -976,7 +977,7 @@ function todaySteps(){const steps=[];const chunk=cfg("chunk");const rs="第"+cur
   // 新しい語（社会・漢字）。ことばは下の「カード」でまとめてやる
   // 社会：いまの回を1日で1周（20語ごとに区切るが、続けて1周する）
   const lp=lapState();const sLap=[];
-  if(lp.first.length)sLap.push({cat:LAP_SUB,grp:"cur",short:"1周目 のこり"+lp.first.length,label:LAP_SUB+" 第"+lapRound()+"回 1周目　のこり"+lp.first.length+"語",sub:"全"+lp.L.length+"語を、きょうのうちに1周する。終わるまで、社会のほかのボタンは出ない。×・△でも印はつかない。20語ごとに「続ける」で先へ。"+(cfg(RND_KEY[LAP_SUB])?"順番はばらばらに出る":"教科書の順に出る"),act:()=>startLap("first")});
+  if(lp.first.length)sLap.push({cat:LAP_SUB,grp:"cur",short:"1周目 のこり"+lp.first.length,label:LAP_SUB+" 第"+lapRound()+"回 1周目　のこり"+lp.first.length+"語",sub:"全"+lp.L.length+"語を、きょうのうちに1周する。20語ごとに「続ける」で先へ。",act:()=>startLap("first")});
   if(lp.daily.length)sLap.push({cat:LAP_SUB,grp:"cur",short:(lp.eve?"前日の1周":"きょうの1周")+" のこり"+lp.daily.length,label:lapTitle("daily")+"　のこり"+lp.daily.length+"語",
     sub:(lp.eve?"あしたは週テスト。○が続いた語もふくめて、全部をもう一度":"×・△だった語と、○がまだ1日だけの語を、毎日1周。2日続けて○の語は外れる（いま"+lp.safe+"語）")+(lp.daily.some(it=>!ST[it.id])?"。あとから増えた語もふくむ":""),act:()=>startLap("daily")});
   const sNew=sLap.concat(SUBS.filter(sub=>sub!=="ことば"&&sub!==LAP_SUB).map(sub=>{const l=newList(sub);if(!l.length)return null;const n=SUB_CHUNK[sub]||chunk;
@@ -1023,7 +1024,7 @@ function renderCat(sub){const el=$("#tab-home");const t=todaySteps();const nt=ne
   $("#cBack").addEventListener("click",()=>{view.cat=null;scrollTop();renderHome();});
   el.querySelectorAll("[data-step]").forEach(b=>b.addEventListener("click",()=>{view.banner="";list[Number(b.dataset.step)].act();}));
   playFx();}
-function renderHome(){if(view.cat&&SUBS.includes(view.cat)){renderCat(view.cat);return;}view.cat=null;
+function renderHome(){if(view.cat==="地理"&&GEO_UNITS.length){renderGeo();return;}if(view.cat&&SUBS.includes(view.cat)){renderCat(view.cat);return;}view.cat=null;
   const el=$("#tab-home");const t=todaySteps();const dt=daysToTest();const nt=nextTest();
   let h="";
   if(!storageOk)h+='<div class="banner warn">この端末では記録を保存できません。ブラウザの設定（プライベートモードなど）を確かめてください。</div>';
@@ -1036,13 +1037,12 @@ function renderHome(){if(view.cat&&SUBS.includes(view.cat)){renderCat(view.cat);
   if(isPreTest())h+='<p class="muted" style="margin-bottom:8px">'+esc(nt.name)+'（'+testDateText(nt)+'）まで <b class="red">'+(dt===0?"今日":"あと"+dt+"日")+'</b>。教科のメニューでは、'+(kumiAll()?"これまでの範囲":"組分け回")+'の練習を先に出します。</p>';
   /* 教科のボタン。押すと、その教科のメニュー（通常回・組分け回） */
   h+='<div class="cats">'+SUBS.map(sub=>{const mine=t.steps.filter(s=>s.cat===sub);const done=!mine.length;
-    return '<button class="catb'+(done?" done":"")+'" data-cat="'+esc(sub)+'"><b>'+esc(sub)+'</b><span class="small">'+(done?'<span class="grn">きょうやることは、おわり</span><br><span class="muted">復習・とことん練習はメニューから</span>':esc(mine.map(s=>s.short).join("・")))+'</span><span class="go">▶</span></button>';}).join("")+'</div>';
+    return '<button class="catb'+(done?" done":"")+'" data-cat="'+esc(sub)+'"><b>'+esc(sub)+'</b><span class="small">'+(done?'<span class="grn">きょうやることは、おわり</span><br><span class="muted">復習・とことん練習はメニューから</span>':esc(mine.map(s=>s.short).join("・")))+'</span><span class="go">▶</span></button>';}).join("")+geoCatBtn()+'</div>';
   const all=t.steps.filter(s=>s.cat==="all");
   if(all.length)h+='<div class="grph">全部の教科</div>'+stepBtns(all,0," nofirst");
   if(!t.steps.length)h+='<p class="muted mt">'+(t.due.length?"復習待ちの"+t.due.length+"語は、明日からまた出ます。":"新しい語も復習もありません。")+'</p>';
   if(rg[1].done>=rg[1].goal&&rg[2].done<rg[2].goal)h+='<p class="muted small mt">教科のメニューの「復習」で、きょうの目安をこえて解いた語が「積み上げ」の輪に入ります。</p>';
   h+='</div>';
-  h+=geoPanel();
   h+='<div class="panel mt"><h2>第'+curRound()+'回の進み具合</h2><div class="rows">'+curUnits().map(unitProgress).map(p=>'<div class="prow"><div class="prow-h"><b>'+esc(p.u.sub)+'　<span class="small" style="font-weight:400">'+esc(p.u.name.replace(/^第\d+回\s*/,""))+'</span></b><span class="muted small">'+p.done+' / '+p.total+'語　印つき <b class="'+(p.marked?"red":"")+'">'+p.marked+'</b></span></div>'+bar(p.done,p.total,p.marked)+'</div>').join("")+'</div>'
     +(nt?'<p class="muted small mt">次のテスト：'+esc(nt.name)+' '+testDateText(nt)+'（'+(dt===0?"今日":"あと"+dt+"日")+'）</p>':'')+'</div>';
   const kj=kanjiList().length;const setsCur=SETS.filter(s=>s.cycle===curCycle());const setsUn=setsCur.filter(s=>!ST["o:"+s.id]).length;
@@ -1071,28 +1071,44 @@ function geoDue(){const ts=todayStart();const iv=cfg("iv");const lr=s=>(ts-s.due
 function startGeo(kind){const n=cfg("chunk");
   if(kind==="kanji"){const ids=kanjiList(true).slice(0,n).map(it=>it.id);if(ids.length)startSession(ids,{src:"kanji",title:"地理の漢字の練習",kanji:true});return;}
   const l=(kind==="new"?geoNew():geoDue()).slice(0,n);if(!l.length){view.sess=null;render();return;}
-  startSession(arrange(l).map(it=>it.id),kind==="new"?{src:"back",title:"地理の新しい語",geo:"new"}:{src:"back",re:"review",title:"地理の復習",geo:"rev"});}
+  startSession(arrange(l).map(it=>it.id),kind==="new"?{src:"back",title:"地理　新しい問題",geo:"new"}:{src:"back",re:"review",title:"地理の復習",geo:"rev"});}
 /* 白地図ドリル（chizu.html）で、きょう解いた問題の数。記録は白地図ドリルの側（同じ端末のこのブラウザ）にある */
 function chizuToday(){try{const o=JSON.parse(localStorage.getItem("gakushu-chizu-v1")||"null");if(!o||!Array.isArray(o.log))return 0;const ts=todayStart(),seen=new Set();
   o.log.forEach(a=>{if(Array.isArray(a)&&a[2]>=ts&&a[2]>=GEO_VOID_BEFORE&&String(a[3]||"").slice(-2)!==":r")seen.add(a[0]);});return seen.size;}catch(e){return 0;}}
-function geoPanel(){if(!GEO_UNITS.length)return "";const nw=geoNew(),du=geoDue(),ts=todayStart(),kj=kanjiList(true).length,n=cfg("chunk");
+/* 地理の画面（1.67.0）。「きょうやること」の4つ目のボタン「地理」を押すと出る。社会・漢字・ことばのメニューと同じ形にした */
+const geoName=u=>(u.round<=-101&&u.round>=-119?"第"+(-u.round-100)+"回 ":"資料 ")+(u.bn||u.short);
+function geoToday(){const s=new Set();todayEntries().forEach(a=>{const it=ITEM[a[0]];if(it&&isGeo(it))s.add(a[0]);});return s.size;}
+function geoCatBtn(){if(!GEO_UNITS.length)return "";const n=geoToday(),goal=cfg("chunk"),nw=geoNew(),done=n>=goal,first=nw.length?UNIT[nw[0].u]:null;
+  return '<button class="catb'+(done?" done":"")+'" data-cat="地理"><b>地理</b><span class="small">'+(done?'<span class="grn">きょうの目安 '+goal+'問は、おわり ✓</span><br><span class="muted">きょう '+n+'問といた</span>':'きょう '+n+' / '+goal+'問'+(first?'・'+esc(geoName(first)):''))+'</span><span class="go">▶</span></button>';}
+function renderGeo(){const el=$("#tab-home");const nw=geoNew(),du=geoDue(),ts=todayStart(),kj=kanjiList(true).length,n=cfg("chunk"),td=geoToday();
   const nDue=du.filter(it=>ST[it.id].due<=ts).length,first=nw.length?UNIT[nw[0].u]:null;
-  const any=ITEMS.some(it=>isGeo(it)&&ST[it.id]);let wait=0;ITEMS.forEach(it=>{const s=ST[it.id];if(isGeo(it)&&s&&!s.hof)wait++;});
-  let h='<div class="panel mt"><h2>地理</h2><p class="muted small" style="margin-bottom:8px">歴史とは別に進める。ここで解いた語は、歴史の復習や積み上げには出ない。1と2で解いた数は「積み上げ」の輪に入る。</p><div class="steps nofirst">';
-  if(nw.length)h+='<button class="step" id="gNew"><span class="step-n">1</span><span><b>地理の新しい語　'+Math.min(n,nw.length)+'問</b><br><span class="muted small">'+esc(first.bn||first.name)+'から。まだ解いていない語 '+nw.length+'語</span></span><span class="go">▶</span></button>';
-  if(du.length)h+='<button class="step" id="gRev"><span class="step-n">'+(nw.length?2:1)+'</span><span><b>地理の復習　'+Math.min(n,du.length)+'語</b><br><span class="muted small">予定の日が来た語 '+nDue+'・印つきの語 '+(du.length-nDue)+'</span></span><span class="go">▶</span></button>';
-  else if(any)h+='<p class="small" style="margin:6px 0"><b class="grn">きょうの地理の復習は、おわり。</b><span class="muted">　解いた語は、忘れるころにもう一度出る。</span></p>';
-  const cz=chizuToday();
-  h+='<a class="step" id="gMap" href="chizu.html#time" style="text-decoration:none;color:var(--ink)"><span class="step-n">図</span><span><b>地図タイム　10問</b><br><span class="muted small">白地図で、場所と名前を答える'+(cz?"。きょうは "+cz+"問といた":"")+'</span></span><span class="go">▶</span></a>';
-  const gs=SETS.filter(s=>s.geo),gsUn=gs.filter(s=>!ST["o:"+s.id]).length;
-  if(gs.length)h+='<button class="step" id="gOrder"><span class="step-n">順</span><span><b>順位の並べかえ</b><br><span class="muted small">生産量の順位や、北からの順などを、タップしてならべる'+(gsUn?"。まだ "+gsUn+"セット":"")+'</span></span><span class="go">▶</span></button>';
-  if(kj)h+='<button class="step ex" id="gKanji"><span class="step-n">字</span><span><b>地理の漢字の練習</b><br><span class="muted small">漢字ミス（△）の '+kj+'語を、書けるまで</span></span><span class="go">▶</span></button>';
-  const prow=p=>'<div class="prow"><div class="prow-h"><b>'+esc(p.u.name.replace(/地方$/,""))+'</b><span class="muted small" style="white-space:nowrap">'+p.done+' / '+p.total+'語　印つき <b class="'+(p.marked?"red":"")+'">'+p.marked+'</b></span></div>'+bar(p.done,p.total,p.marked)+'</div>';
+  const any=ITEMS.some(it=>isGeo(it)&&ST[it.id]);
+  const steps=[];
+  if(nw.length)steps.push({id:"gNew",label:"新しい問題　"+Math.min(n,nw.length)+"問",sub:esc(geoName(first))+"から。まだ解いていない語 "+nw.length+"語"});
+  if(du.length)steps.push({id:"gRev",label:"復習　"+Math.min(n,du.length)+"問",sub:"予定の日が来た語 "+nDue+"・印つきの語 "+(du.length-nDue)});
+  const cz=chizuToday(),gs=SETS.filter(s=>s.geo),gsUn=gs.filter(s=>!ST["o:"+s.id]).length;
+  const ex=[{id:"gMap",href:"chizu.html#time",label:"地図タイム　10問",sub:"白地図で、場所と名前を答える"+(cz?"。きょうは "+cz+"問といた":"")}];
+  if(gs.length)ex.push({id:"gOrder",label:"順位の並べかえ",sub:"生産量の順位や、北からの順などを、タップしてならべる"+(gsUn?"。まだ "+gsUn+"セット":"")});
+  if(kj)ex.push({id:"gKanji",label:"漢字の練習",sub:"漢字ミス（△）の "+kj+"語を、書けるまで"});
+  let k=0;const btn=(s,x)=>{k++;const inner='<span class="step-n">'+k+'</span><span><b>'+s.label+'</b><br><span class="muted small">'+s.sub+'</span></span><span class="go">▶</span>';
+    return s.href?'<a class="step'+(x?" ex":"")+'" id="'+s.id+'" href="'+s.href+'" style="text-decoration:none;color:var(--ink)">'+inner+'</a>':'<button class="step'+(x?" ex":"")+'" id="'+s.id+'">'+inner+'</button>';};
+  let h='<div class="row between" style="margin-bottom:8px"><button class="btn ghost sm" id="cBack">← きょう</button><span class="muted small">きょう '+td+' / '+n+'問'+(td>=n?" ✓":"")+'</span></div>';
+  h+='<div class="panel next"><h2>地理</h2>';
+  if(td>=n)h+='<p class="small" style="margin-bottom:6px"><b class="grn">きょうの目安 '+n+'問は、おわり。</b>もっとやってもよい。</p>';
+  if(steps.length)h+='<div class="steps">'+steps.map(s=>btn(s,0)).join("")+'</div>';
+  if(!du.length&&any)h+='<p class="small" style="margin:8px 0 0"><b class="grn">きょうの復習は、おわり。</b><span class="muted">　解いた語は、忘れるころにもう一度出る。</span></p>';
+  h+='<div class="grph">やりたいときに</div><div class="steps nofirst">'+ex.map(s=>btn(s,1)).join("")+'</div>';
+  const prow=p=>'<div class="prow"><div class="prow-h"><b>'+esc(geoName(p.u))+'</b><span class="muted small" style="white-space:nowrap">'+p.done+' / '+p.total+'語　印つき <b class="'+(p.marked?"red":"")+'">'+p.marked+'</b></span></div>'+bar(p.done,p.total,p.marked)+'</div>';
   const ps=GEO_UNITS.map(unitProgress),cur=ps.filter(p=>p.done>0||p.marked>0||(first&&p.u.id===first.id)),oth=cur.length?ps.filter(p=>cur.indexOf(p)<0):[];
-  h+='</div><div class="rows mt">'+(cur.length?cur:ps).map(prow).join("")+'</div>'
+  h+='<div class="grph">進み具合</div><div class="rows">'+(cur.length?cur:ps).map(prow).join("")+'</div>'
     +(oth.length?'<details class="mt" id="gMore"><summary class="muted small" style="cursor:pointer;padding:6px 0">まだ始めていない単元（'+oth.length+'）</summary><div class="rows mt">'+oth.map(prow).join("")+'</div></details>':"")
-    +'<div class="row mt"><a class="btn" href="chizu.html" style="text-decoration:none;color:var(--ink)">白地図ドリルのメニュー（地方をえらぶ・実力チェック）</a></div></div>';
-  return h;}
+    +'<p class="small mt"><a href="chizu.html">白地図ドリルのメニュー（地方をえらぶ・実力チェック）を開く</a></p></div>';
+  h+='<p class="muted small mt">問題を見て、答えを<b>紙に書いてから</b>「答えを見る」。漢字だけまちがえたら△にする。点線のボタンは、やりたいときにやる練習。地理で解いた数は「積み上げ」の輪に入る。</p>';
+  el.innerHTML=h;
+  $("#cBack").addEventListener("click",()=>{view.cat=null;scrollTop();renderHome();});
+  [["#gNew","new"],["#gRev","rev"],["#gKanji","kanji"]].forEach(x=>{const b=$(x[0]);if(b)b.addEventListener("click",()=>{view.banner="";startGeo(x[1]);});});
+  const gOrd=$("#gOrder");if(gOrd)gOrd.addEventListener("click",()=>{view.banner="";view.order.geo=true;switchTab("order");});
+  playFx();}
 
 /* ======================================================
    出題（共通）
@@ -1170,12 +1186,21 @@ function renderSessDone(){const q=view.sess;const el=$("#sess");const n=q.result
    回べつ
 ====================================================== */
 function renderUnits(){const el=$("#tab-units");
-  const row=p=>'<div class="prow"><div class="prow-h"><b>'+esc(p.u.name)+'</b><span class="muted small">'+p.done+' / '+p.total+'語</span></div>'+bar(p.done,p.total,p.marked)
+  const row=p=>'<div class="prow"><div class="prow-h"><b>'+esc(p.u.geo?geoName(p.u):p.u.name)+'</b><span class="muted small">'+p.done+' / '+p.total+'語</span></div>'+bar(p.done,p.total,p.marked)
     +'<div class="prow-f"><span class="small">未回答 <b>'+p.un+'</b>　印つき <b class="'+(p.marked?"red":"")+'">'+p.marked+'</b>　定着 <b>'+p.solid+'</b>'+(p.hof?'　殿堂 <b>'+p.hof+'</b>':"")+(p.skip?'<br><span class="muted">抜き取り確認で合格した回の '+p.skip+'語は出さない</span>':"")+(p.desc?'<br><span class="muted">まとめ・記述の '+p.desc+'問は、1周・復習には出さない（設定で出せる）</span>':"")+'</span><span class="row" style="gap:6px">'
     +'<button class="btn sm" data-un="'+p.u.id+'"'+(p.un?"":" disabled")+'>未回答</button><button class="btn sm" data-mk="'+p.u.id+'"'+(p.marked?"":" disabled")+'>印つき</button><button class="btn sm" data-all="'+p.u.id+'">20問</button>'+cardBtn(p.u)+descBtn(p.u)+'</span></div></div>';
-  el.innerHTML=SUBS.map((sub,i)=>{const cur=UNITS.filter(u=>u.sub===sub&&!u.past).map(unitProgress).reverse().map(row).join("");const past=UNITS.filter(u=>u.sub===sub&&u.past&&!u.geo).map(unitProgress).reverse().map(row).join("");const geo=UNITS.filter(u=>u.sub===sub&&u.geo).map(unitProgress).map(row).join("");
-    return '<div class="panel'+(i?" mt":"")+'"><h2>'+esc(sub)+'</h2><div class="rows">'+cur+'</div>'+(past?'<div class="lbl mt">これまでの範囲（前の巻）</div><div class="rows">'+past+'</div>':"")+(geo?'<div class="lbl mt">地理（歴史とは別に進める）</div><div class="rows">'+geo+'</div>':"")+'</div>';}).join("")
+  /* 1.67.0：教科ごとに折りたたむ（社会だけ開いておく）。上のボタンで、見たい所へとぶ */
+  const uo=view.uOpen||(view.uOpen={"社会":true});
+  const sec=(key,title,note,body)=>'<details class="panel mt usec" data-sec="'+key+'"'+(uo[key]?" open":"")+'><summary><b>'+esc(title)+'</b><span class="muted small">'+note+'</span></summary>'+body+'</details>';
+  const secs=[];
+  SUBS.forEach(sub=>{const curU=UNITS.filter(u=>u.sub===sub&&!u.past),pastU=UNITS.filter(u=>u.sub===sub&&u.past&&!u.geo),geoU=UNITS.filter(u=>u.sub===sub&&u.geo);
+    const cur=curU.map(unitProgress).reverse().map(row).join(""),past=pastU.map(unitProgress).reverse().map(row).join(""),ttl=sub==="社会"&&geoU.length?"社会（歴史）":sub;
+    secs.push([sub,ttl,sec(sub,ttl,curU.length+"回"+(pastU.length?"・前の巻 "+pastU.length:""),'<div class="rows mt">'+cur+'</div>'+(past?'<details class="mt" data-sec="'+sub+':past"'+(uo[sub+":past"]?" open":"")+'><summary class="lbl" style="cursor:pointer">これまでの範囲（前の巻）</summary><div class="rows mt">'+past+'</div></details>':""))]);
+    if(geoU.length)secs.push(["地理","地理",sec("地理","地理",geoU.length+"単元",'<div class="rows mt">'+geoU.map(unitProgress).map(row).join("")+'</div>')]);});
+  el.innerHTML='<div class="panel"><span class="muted small">見たい所をえらぶ</span><div class="row" style="margin-top:6px">'+secs.map(x=>'<button class="btn sm" data-jump="'+x[0]+'">'+esc(x[1])+'</button>').join("")+'</div></div>'+secs.map(x=>x[2]).join("")
   +'<p class="muted small mt">青＝解答済み、赤＝いま印がついている語。「定着」は、間をあけて3回以上つづけて○になった語。</p>';
+  el.querySelectorAll("details[data-sec]").forEach(d=>d.addEventListener("toggle",()=>{uo[d.dataset.sec]=d.open;}));
+  el.querySelectorAll("[data-jump]").forEach(b=>b.addEventListener("click",()=>{const d=el.querySelector('details[data-sec="'+b.dataset.jump+'"]');if(!d)return;d.open=true;uo[b.dataset.jump]=true;window.scrollTo({top:Math.max(0,d.getBoundingClientRect().top+window.scrollY-70),behavior:"auto"});}));
   const chunk=cfg("chunk");
   el.querySelectorAll("[data-un]").forEach(b=>b.addEventListener("click",()=>{const u=b.dataset.un;startSession(arrange(unitItems(UNIT[u]).filter(it=>!ST[it.id])).slice(0,chunk).map(it=>it.id),UNIT[u].geo?{src:"back",title:"地理 "+(UNIT[u].bn||UNIT[u].short)+"の未回答"}:{src:"new",title:UNIT[u].sub+" "+UNIT[u].short+"の未回答"});}));
   el.querySelectorAll("[data-mk]").forEach(b=>b.addEventListener("click",()=>{const u=b.dataset.mk;startSession(shuffle(unitItems(UNIT[u]).filter(it=>isMarked(ST[it.id]))).slice(0,chunk).map(it=>it.id),{src:"weak",title:UNIT[u].sub+" "+UNIT[u].short+"の印つき"});}));
@@ -1191,13 +1216,13 @@ function renderOrder(){const el=$("#tab-order");const o=view.order;
   if(o.mode==="list"){const cur=curCycle();const cycles=CYCLES.slice().sort((a,b)=>(b.id===cur)-(a.id===cur)||b.id-a.id);
     /* 地理の順位の並べかえ（1.63.0）。歴史のセットとは、一覧を分ける */
     const hasGeo=SETS.some(s=>s.geo),isG=!!o.geo&&hasGeo;
-    const sw=hasGeo?'<div class="row mt"><button class="btn sm'+(isG?"":" primary")+'" id="oHist">歴史（年代の順）</button><button class="btn sm'+(isG?" primary":"")+'" id="oGeo">地理（順位・順番）</button></div>':"";
+    const sw=isG?'<div class="row mt"><button class="btn ghost sm" id="oToGeo">← 地理へ</button></div>':"";
     if(isG)el.innerHTML='<div class="panel"><h2>順位の並べかえ（地理）</h2><p class="muted">カードを、問いの順にタップして、順番をつくる。数字はかくれている。</p>'+sw+'</div>'
       +GEO_UNITS.map(u=>{const list=SETS.filter(s=>s.geo&&s.u===u.id);if(!list.length)return "";return '<div class="panel mt"><h2>'+esc(u.name)+'　<span class="muted small">'+list.length+'セット</span></h2><div class="mt">'+list.map(s=>'<button class="setbtn" data-set="'+s.id+'"><span><b>'+esc(s.title)+'</b><br><span class="muted">'+s.items.length+'項目</span></span><span>'+setBadge(s)+'</span></button>').join("")+'</div></div>';}).join("");
     else el.innerHTML='<div class="panel"><h2>並べかえドリル</h2><p class="muted">カードを古い順にタップして、順番をつくる。年号はかくれている。</p>'+sw+'</div>'
     +cycles.map(c=>{const list=SETS.filter(s=>s.cycle===c.id);if(!list.length)return "";return '<div class="panel mt"><h2>'+esc(c.name)+'　<span class="muted small">'+list.length+'セット</span></h2><div class="mt">'+list.map(s=>'<button class="setbtn" data-set="'+s.id+'"><span><b>'+esc(s.title)+'</b><br><span class="muted">'+s.items.length+'項目</span></span><span>'+setBadge(s)+'</span></button>').join("")+'</div></div>';}).join("");
     el.querySelectorAll("[data-set]").forEach(b=>b.addEventListener("click",()=>startOrder(b.dataset.set)));
-    const oh=$("#oHist"),og=$("#oGeo");if(oh)oh.addEventListener("click",()=>{o.geo=false;renderOrder();});if(og)og.addEventListener("click",()=>{o.geo=true;renderOrder();});return;}
+    const og=$("#oToGeo");if(og)og.addEventListener("click",()=>{o.geo=false;view.cat="地理";switchTab("home");});return;}
   if(o.mode==="run")renderOrderRun();else renderOrderResult();}
 function startOrder(id){const s=SET[id];view.order.mode="run";view.order.set=id;view.order.pool=shuffle(s.items.map((it,i)=>i));view.order.picked=[];scrollTop();renderOrder();}
 function renderOrderRun(){const el=$("#tab-order");const o=view.order;const s=SET[o.set];const remaining=o.pool.filter(i=>!o.picked.includes(i));
