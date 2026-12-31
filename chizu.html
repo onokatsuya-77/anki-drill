@@ -358,7 +358,7 @@ const RELIEF="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAC5EAAAscCAMAAAB3Dn6p
 <script>
 (function(){
 "use strict";
-const VER="0.3.0";
+const VER="0.4.0";
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.from((r||document).querySelectorAll(s));
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -377,11 +377,13 @@ function addDays(ds,n){const d=new Date(ds);d.setDate(d.getDate()+n);return d.ge
    習った範囲なので、初めて○なら次は7日後。△・×は明日。 */
 function applyEntry(a){const id=a[0],g=a[1],t=a[2],src=a[3]||"";
   if(src.slice(-2)===":r")return;
-  let s=ST[id];
-  if(s&&s.lastT>=dayStart(t)){s.n++;return;}
+  let s=ST[id];const ds=dayStart(t);
+  if(s&&s.lastT>=ds){s.n++;return;}                      // 同じ日の2回目からは、れんしゅう（予定も○△×も変えない）
   const first=!s;if(!s)s=ST[id]={stage:0,due:0,n:0,w:0,last:g,lastT:t};
+  const early=!first&&s.due>ds&&s.stage>=1;             // 予定の日より前に答えた（再学習）
   s.n++;s.last=g;s.lastT=t;
-  if(g===2){s.stage=first?3:Math.min(s.stage+1,IV.length);s.due=addDays(dayStart(t),IV[s.stage-1]);}
+  if(g===2){if(first)s.stage=3;else if(!early)s.stage=Math.min(s.stage+1,IV.length);   // 再学習の○は段階を上げず、きょうから数え直す
+    s.due=addDays(ds,IV[s.stage-1]);}
   else{s.w++;s.stage=0;s.due=addDays(dayStart(t),1);}}
 function rebuild(){ST={};S.log.forEach(applyEntry);}
 function record(id,g,src){const a=[id,g,Date.now(),src];S.log.push(a);applyEntry(a);save();}
@@ -555,7 +557,14 @@ function orderCheck(k,cs,sc){sc=sc||"all";if(k==="pref"){const names=cs.filter(c
     return o.concat(shuffle(caps));}
   let o=[];if(sc!=="all"){[3,2,1].forEach(lv=>{o=o.concat(shuffle(cs.filter(c=>lvOf(c)===lv)));});return o;}
   [3,2,1].forEach(lv=>Object.keys(GROUPS).forEach(g=>{o=o.concat(shuffle(cs.filter(c=>c.it.g===g&&lvOf(c)===lv)));}));return o;}
-function startCheck(k){const sc=scope(),nm=SECS.find(s=>s[0]===k)[1];const cs=secCards(k,sc).filter(c=>!ST[c.id]);if(!cs.length)return;
+/* 再学習：「おわり」になったところを、もう一度。×・△だったものから先に、20問ずつ */
+function startAgain(k,skip){const sc=scope(),nm=SECS.find(s=>s[0]===k)[1];skip=skip||new Set();
+  const rank=c=>{const s=ST[c.id];return !s?0:(s.last===0?1:(s.last===1?2:3));};
+  const cs=shuffle(secCards(k,sc).filter(c=>!skip.has(c.id))).sort((x,y)=>rank(x)-rank(y)||((ST[x.id]?ST[x.id].lastT:0)-(ST[y.id]?ST[y.id].lastT:0)));
+  if(!cs.length)return;const list=cs.slice(0,CHUNK);
+  startSession(list,{src:"again",sc:sc,title:"再学習　"+nm+scTag(sc),redo:true,more:function(){const sk=new Set(skip);list.forEach(c=>sk.add(c.id));const rest=secCards(k,sc).filter(c=>!sk.has(c.id)).length;
+    return rest?{label:"続けて"+Math.min(CHUNK,rest)+"問",act:function(){startAgain(k,sk);}}:{label:"はじめからもう一度",act:function(){startAgain(k);}};}});}
+function startCheck(k){const sc=scope(),nm=SECS.find(s=>s[0]===k)[1];const cs=secCards(k,sc).filter(c=>!ST[c.id]);if(!cs.length){startAgain(k);return;}
   startSession(orderCheck(k,cs,sc).slice(0,CHUNK),{src:"check",sc:sc,title:"実力チェック　"+nm+scTag(sc),more:function(){const l=secStat(k,sc).left;return l?{label:"続けて"+Math.min(CHUNK,l)+"問",act:function(){startCheck(k);}}:null;}});}
 function startTime(){const sc=scope(),pk=timePick(TIME_N,sc);let list=pk.list;if(!list.length)list=freePick(TIME_N,sc);if(!list.length)return;
   startSession(list,{src:"time",sc:sc,title:"地図タイム"+scTag(sc),redo:true,more:function(){const p2=timePick(TIME_N,sc);const n=p2.list.length||freePick(TIME_N,sc).length;return n?{label:"もう"+n+"問",act:startTime}:null;}});}
@@ -567,21 +576,21 @@ function renderHome(){const el=$("#main");let h="";
   h+='<div class="panel"><h2>地方をえらぶ</h2><p class="muted">えらんだ地方の、都道府県・県庁所在地・山・川・平野だけを出す。「全国」は全部から出す。</p><div class="rgs mt">'
     +SCOPES.map(s=>{const st=scStat(s[0]);return '<button class="rg'+(s[0]===sc?" on":"")+'" data-sc="'+s[0]+'"><b>'+s[1]+'</b><span class="muted small">○ '+st.o+'／'+st.n+'問</span>'+bar4(st)+'</button>';}).join("")+'</div></div>';
   const sts=SECS.map(s=>secStat(s[0],sc));const anyLeft=sts.some(s=>s.left);
-  h+='<div class="panel mt"><h2>1　実力チェック'+tag+'</h2><p class="muted">地図の<b class="red">赤いところ</b>の名前を、紙に漢字で書いてから答えを見る。まだ解いていない問題を、20問ずつ出す。山・川・平野は、★の多いもの（先に覚えるもの）から出る。とちゅうでやめても、続きからできる。</p><div class="steps mt">';
+  h+='<div class="panel mt"><h2>1　実力チェック'+tag+'</h2><p class="muted">地図の<b class="red">赤いところ</b>の名前を、紙に漢字で書いてから答えを見る。まだ解いていない問題を、20問ずつ出す。山・川・平野は、★の多いもの（先に覚えるもの）から出る。とちゅうでやめても、続きからできる。「おわり」になったところは、おすと<b>もう一度（再学習）</b>できる。</p><div class="steps mt">';
   let firstDone=false;
   SECS.forEach((s,i)=>{const st=sts[i];const done=!st.left;const first=!done&&!firstDone;if(first)firstDone=true;
-    h+='<button class="step'+(done?" done":"")+(first?" first":"")+'" data-check="'+s[0]+'"'+(done?" disabled":"")+'><span><b>'+esc(s[1])+'</b><br><span class="muted small">'
-      +(done?'<span class="grn">おわり</span>　○'+st.o+'　△'+st.t+'　×'+st.x:(st.left===st.n?'全部で'+st.n+'問':'のこり'+st.left+'問（全部で'+st.n+'問）'))+'</span></span>'+(done?'':'<span class="go">▶</span>')+'</button>';});
+    h+='<button class="step'+(done?" done":"")+(first?" first":"")+'" data-check="'+s[0]+'"><span><b>'+esc(s[1])+'</b><br><span class="muted small">'
+      +(done?'<span class="grn">おわり</span>　○'+st.o+'　△'+st.t+'　×'+st.x+'　<b>もう一度できる</b>':(st.left===st.n?'全部で'+st.n+'問':'のこり'+st.left+'問（全部で'+st.n+'問）'))+'</span></span><span class="go">'+(done?'↻':'▶')+'</span></button>';});
   h+='</div></div>';
   const pk=timePick(TIME_N,sc),seen=CARDS.some(c=>ST[c.id]&&inScope(c,sc));
   h+='<div class="panel mt"><h2>2　地図タイム'+tag+'</h2><p class="muted">1回10問。まちがえたところと、日にちがたったところが先に出る。場所をえらぶ問題は、地図をおして答える。</p><div class="steps mt">';
   if(pk.list.length)h+='<button class="step'+(anyLeft?"":" first")+'" id="hTime"><span><b>きょうの'+pk.list.length+'問</b><br><span class="muted small">復習 '+pk.rev+'問・新しい問題 '+pk.neu+'問'+(pk.waitRev>pk.rev?'（復習はあと'+(pk.waitRev-pk.rev)+'問）':'')+'</span></span><span class="go">▶</span></button>';
-  else if(seen)h+='<p class="small"><b class="grn">きょう出す問題は、おわり。</b></p><button class="step" id="hTime"><span><b>もう10問（れんしゅう）</b><br><span class="muted small">しばらく出ていない問題から。予定は変わらない</span></span><span class="go">▶</span></button>';
+  else if(seen)h+='<p class="small"><b class="grn">きょう出す問題は、おわり。</b></p><button class="step" id="hTime"><span><b>もう10問（れんしゅう）</b><br><span class="muted small">しばらく出ていない問題から出す</span></span><span class="go">▶</span></button>';
   h+='</div></div>';
   h+='<div class="panel mt"><h2>3　いまの力'+tag+'</h2>';
   SECS.forEach((s,i)=>{const st=sts[i];h+='<div class="srow"><div class="srow-h"><b>'+esc(s[1])+'</b><span class="muted small">○'+st.o+'　△'+st.t+'　×'+st.x+'　まだ'+st.z+'</span></div>'+bar4(st)+'</div>';});
   h+='<button class="btn wide mt" id="hMap">地図で見る（名前も出せる）</button></div>';
-  h+='<div class="panel mt"><h2>この試作について</h2><ul class="plain"><li>記録は、この端末のこのブラウザの中だけに残る（まだ、ほかの端末とは同じにならない）。</li><li>○は「漢字で書けた」、△は「答えは合っていたが漢字をまちがえた」、×は「わからなかった」。</li><li>○なら次は7日後、そのあと14日・30日…と間があく。△と×は明日もう一度。</li><li>地図は、<b>2本の指</b>で大きく・小さくできる。地図の下の「＋」「－」でもできる。大きくしているあいだは、1本の指で地図を動かせる。「もどす」で、もとの大きさにもどる。</li><li>山・川・平野の地図は、本物の土地の高さ（標高データ）から作った。色は、緑が低い土地、茶色が高い土地。川は、土地のかたむきから計算した流れ。</li></ul>'
+  h+='<div class="panel mt"><h2>この試作について</h2><ul class="plain"><li>記録は、この端末のこのブラウザの中だけに残る（まだ、ほかの端末とは同じにならない）。</li><li>○は「漢字で書けた」、△は「答えは合っていたが漢字をまちがえた」、×は「わからなかった」。</li><li>○なら次は7日後、そのあと14日・30日…と間があく。△と×は明日もう一度。</li><li>再学習は、いつでも何回でもできる。同じ日にやり直した答えは「れんしゅう」で、○△×の色と次に出る日は、その日の最初の答えのまま。別の日に再学習して○なら、次に出る日をその日から数え直す。△・×なら明日もう一度出る。</li><li>地図は、<b>2本の指</b>で大きく・小さくできる。地図の下の「＋」「－」でもできる。大きくしているあいだは、1本の指で地図を動かせる。「もどす」で、もとの大きさにもどる。</li><li>山・川・平野の地図は、本物の土地の高さ（標高データ）から作った。色は、緑が低い土地、茶色が高い土地。川は、土地のかたむきから計算した流れ。</li></ul>'
     +'<p class="muted small mt">地形の出典：Global Map - Global version - Version 2（地球地図全球版 標高 第2版）/ Geospatial Information Authority of Japan（国土地理院）。都道府県の形：Natural Earth。</p>'
     +'<p class="muted small mt">白地図ドリル '+VER+'　記録 '+S.log.length+'件</p>'
     +(V.resetAsk?'<div class="row mt"><span class="small red"><b>白地図の記録を全部消します。</b></span><button class="btn ng sm" id="hResetYes">消す</button><button class="btn sm" id="hResetNo">やめる</button></div>':(S.log.length?'<button class="btn ghost sm mt" id="hReset">白地図の記録を消す</button>':''))+'</div>';
@@ -732,7 +741,7 @@ let rz=null;
 window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(M)M.repaint();if(MM)MM.repaint();},120);});
 load();rebuild();render();
 /* 動作の確認用 */
-window.__chizu={S:S,CARDS:CARDS,VIEW:VIEW,GROUPS:GROUPS,PREFS:PREFS,SCOPES:SCOPES,LF:LF,scItems:scItems,spread:spread,secStat:secStat,scStat:scStat,timePick:timePick,map:function(){return M||MM;},state:function(){return ST;},V:V,start:function(ids,redo,sc){startSession(ids.map(i=>CARD[i]),{src:"test",title:"テスト",redo:!!redo,sc:sc||"all"});}};
+window.__chizu={S:S,CARDS:CARDS,VIEW:VIEW,GROUPS:GROUPS,PREFS:PREFS,SCOPES:SCOPES,LF:LF,scItems:scItems,spread:spread,secStat:secStat,scStat:scStat,startAgain:startAgain,rebuild:rebuild,timePick:timePick,map:function(){return M||MM;},state:function(){return ST;},V:V,start:function(ids,redo,sc){startSession(ids.map(i=>CARD[i]),{src:"test",title:"テスト",redo:!!redo,sc:sc||"all"});}};
 })();
 </script>
 </body>
