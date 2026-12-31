@@ -492,7 +492,7 @@ const CONTENT = {"units":[{"id":"k4a","sub":"漢字","vol":"4年上","round":-3,
 <script>
 (function(){
 "use strict";
-const APP_VER="1.37.0";
+const APP_VER="1.38.0";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const DAY=86400000;
@@ -1024,7 +1024,7 @@ function renderHome(){if(view.cat&&SUBS.includes(view.cat)){renderCat(view.cat);
   const kj=kanjiList().length;const setsCur=SETS.filter(s=>s.cycle===curCycle());const setsUn=setsCur.filter(s=>!ST["o:"+s.id]).length;
   h+='<div class="panel mt"><h2>ほかの練習</h2><div class="row">'
     +'<button class="btn" id="hKanji"'+(kj?"":" disabled")+'>社会の漢字の練習（'+kj+'語）</button>'
-    +'<button class="btn" id="hOrder">並べかえ'+(setsUn?"（まだ"+setsUn+"セット）":"")+'</button><button class="btn" id="hMock">模擬テスト</button></div>'
+    +'<button class="btn" id="hOrder">並べかえ'+(setsUn?"（まだ"+setsUn+"セット）":"")+'</button><button class="btn" id="hMock">模擬テスト</button><a class="btn" href="chizu.html" style="text-decoration:none;color:var(--ink)">白地図ドリル（地理・試作）</a></div>'
     +'<p class="muted small mt">問題を見て、答えを<b>紙に書いてから</b>「答えを見る」。社会は、漢字だけまちがえたら△にする。</p></div>';
   el.innerHTML=h;
   el.querySelectorAll("[data-cat]").forEach(b=>b.addEventListener("click",()=>{view.banner="";view.cat=b.dataset.cat;scrollTop();renderHome();}));
