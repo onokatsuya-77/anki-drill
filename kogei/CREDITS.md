@@ -57,3 +57,10 @@
 | k68.jpg | 琉球紅型（沖縄県） | Bruno Cordioli | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [Bingata.jpg](https://commons.wikimedia.org/wiki/File:Bingata.jpg) |
 | k70.jpg | 清水焼（京都府） | mariemon | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [清水焼5355.jpg](https://commons.wikimedia.org/wiki/File:%E6%B8%85%E6%B0%B4%E7%84%BC5355.jpg) |
 | k71.jpg | 美濃和紙（岐阜県） | Asturio Cantabrio | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Mino Washi Akari Art Hall ac (2).jpg](https://commons.wikimedia.org/wiki/File:Mino_Washi_Akari_Art_Hall_ac_%282%29.jpg) |
+
+## 絵（.svg）
+
+次の18品目は、よい写真が見つからなかったので、暗記ドリル用に Claude が絵をかきました（2027年1月）。
+品目のよく知られた形や模様をもとに新しくかいたもので、特定の作品を写したものではありません。実物の写真ではないので、色や模様は実物とちがうところがあります。
+
+熊野筆（k48.svg）、丸亀うちわ（k51.svg）、黄八丈（k30.svg）、秀衡塗（k07.svg）、西陣織（k38.svg）、京友禅（k69.svg）、会津塗（k11.svg）、飛驒春慶（k31.svg）、置賜紬（k10.svg）、二風谷イタ（k01.svg）、二風谷アットゥシ（k02.svg）、都城大弓（k63.svg）、奈良筆（k41.svg）、雲州そろばん（k45.svg）、出雲石どうろう（k44.svg）、甲州水晶貴石細工（k28.svg）、赤津焼（k34.svg）、阿波正藍しじら織（k52.svg）
