@@ -470,7 +470,7 @@ const RELIEF="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAC5EAAAscCAMAAAB3Dn6p
 <script>
 (function(){
 "use strict";
-const VER="0.5.1";
+const VER="0.6.0";
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.from((r||document).querySelectorAll(s));
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -481,7 +481,9 @@ const CHUNK=20, TIME_N=10;
 const KEY="gakushu-chizu-v1";       // 暗記ドリル（gakushu-v1）と同じ形の log。あとで引きつげるようにしておく
 let S={schema:1,log:[],cfg:{}};      // log: [id, g(2=○,1=△,0=×), t(ms), src]
 let storageOk=true, ST={};
-function load(){try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&Array.isArray(o.log)){S.log=o.log;S.cfg=o.cfg||{};}}}catch(e){storageOk=false;}}
+/* お試しの記録を消す（0.6.0）：2027年1月1日 5:00（日本時間）より前の答えは、公開した直後にためしに解いた分なので使わない。暗記ドリル本体の地理も同じ時刻で消す */
+const TRIAL_BEFORE=Date.UTC(2026,11,31,20,0);let purged=0;
+function load(){try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&Array.isArray(o.log)){const n0=o.log.length;S.log=o.log.filter(a=>Array.isArray(a)&&a[2]>=TRIAL_BEFORE);purged=n0-S.log.length;S.cfg=o.cfg||{};}}}catch(e){storageOk=false;}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));storageOk=true;}catch(e){storageOk=false;}}
 function dayStart(t){const d=new Date(t);d.setHours(0,0,0,0);return d.getTime();}
 function addDays(ds,n){const d=new Date(ds);d.setDate(d.getDate()+n);return d.getTime();}
@@ -819,7 +821,7 @@ function renderDone(){const q=V.sess,el=$("#main");const res=q.first||q.res;cons
   if(miss.length){h+='<p class="lbl">明日もう一度出るところ</p><ul class="list">'+miss.map(r=>{const c=CARD[r[0]];return '<li><span class="g '+(r[1]===1?"kic":"red")+'">'+(r[1]===1?"△":"×")+'</span><span><span class="aa">'+esc(cardName(c))+'</span>　<span class="muted small">'+cardWay(c)+'</span></span></li>';}).join("")+'</ul>';}
   else h+='<p class="small"><b class="grn">全部できた。</b></p>';
   const more=q.more?q.more():null;
-  h+='<div class="row mt">'+(more?'<button class="btn primary" id="dMore">'+esc(more.label)+'</button>':'')+'<button class="btn" id="dHome">メニューへ</button><button class="btn" id="dMap">地図で見る</button></div></div>';
+  h+='<div class="row mt">'+(more?'<button class="btn primary" id="dMore">'+esc(more.label)+'</button>':'')+(V.fromMain?'<a class="btn" href="index.html" style="text-decoration:none">暗記ドリルへもどる</a>':'')+'<button class="btn" id="dHome">メニューへ</button><button class="btn" id="dMap">地図で見る</button></div></div>';
   el.innerHTML=h;
   if(more)$("#dMore").addEventListener("click",more.act);
   $("#dHome").addEventListener("click",goHome);
@@ -859,9 +861,11 @@ function renderMapScr(){const el=$("#main"),mv=V.mv;
 
 let rz=null;
 window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(M)M.repaint();if(MM)MM.repaint();},120);});
-load();rebuild();render();
+load();rebuild();if(purged){delete S.cfg.sc;save();V.note="お試しで解いた記録（"+purged+"件）を消しました。地方は「全国」にもどしました。";}render();
+/* 暗記ドリルの「地理」のメニューの「地図タイム」から来たとき（chizu.html#time）は、すぐに地図タイムを始める */
+if(location.hash==="#time"){try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}V.fromMain=true;startTime();}
 /* 動作の確認用 */
-window.__chizu={S:S,CARDS:CARDS,VIEW:VIEW,GROUPS:GROUPS,PREFS:PREFS,SCOPES:SCOPES,LF:LF,scItems:scItems,spread:spread,secStat:secStat,scStat:scStat,startAgain:startAgain,rebuild:rebuild,timePick:timePick,map:function(){return M||MM;},state:function(){return ST;},V:V,start:function(ids,redo,sc){startSession(ids.map(i=>CARD[i]),{src:"test",title:"テスト",redo:!!redo,sc:sc||"all"});}};
+window.__chizu={TRIAL_BEFORE:TRIAL_BEFORE,S:S,CARDS:CARDS,VIEW:VIEW,GROUPS:GROUPS,PREFS:PREFS,SCOPES:SCOPES,LF:LF,scItems:scItems,spread:spread,secStat:secStat,scStat:scStat,startAgain:startAgain,rebuild:rebuild,timePick:timePick,map:function(){return M||MM;},state:function(){return ST;},V:V,start:function(ids,redo,sc){startSession(ids.map(i=>CARD[i]),{src:"test",title:"テスト",redo:!!redo,sc:sc||"all"});}};
 })();
 </script>
 </body>
