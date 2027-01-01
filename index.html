@@ -497,7 +497,7 @@ const CONTENT = {"units":[{"id":"k4a","sub":"漢字","vol":"4年上","round":-3,
 <script>
 (function(){
 "use strict";
-const APP_VER="1.73.0";
+const APP_VER="1.74.0";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const DAY=86400000;
@@ -541,7 +541,8 @@ function isVoid(t){t=Number(t);return VOIDS.some(v=>t>=v[0]&&t<v[1]);}
 /* 地理のお試しの記録（1.45.0）：2027年1月1日 5:00（日本時間）より前の、地理の語（番号が s5a… の語）の答えは、どの端末でも使わない。
    地理は1月1日から始めるので、それより前の答えは、公開した直後にためしに解いた分。白地図ドリル（chizu.html）も同じ時刻で消す */
 const GEO_VOID_BEFORE=Date.UTC(2026,11,31,20,0);
-function isVoidE(id,t){return isVoid(t)||(String(id).indexOf("s5a")===0&&Number(t)<GEO_VOID_BEFORE);}
+function isCz(id){return String(id).slice(0,3)==="cz:";}   // 白地図ドリルの問題（1.74.0）。log の中では「cz:」＋白地図ドリルの番号
+function isVoidE(id,t){return isVoid(t)||((String(id).indexOf("s5a")===0||isCz(id))&&Number(t)<GEO_VOID_BEFORE);}
 function dropVoid(){const n=S.log.length;S.log=S.log.filter(a=>!isVoidE(a[0],a[2]));Object.keys(S.badges).forEach(k=>{if(isVoid(S.badges[k]))delete S.badges[k];});return n-S.log.length;}
 function load(){try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&Array.isArray(o.log)){S.log=o.log;S.cfg=o.cfg||{};S.meta=o.meta||{};S.days=o.days||{};S.badges=o.badges||{};S.tests=Array.isArray(o.tests)?o.tests:[];voidDropped=dropVoid();}}}catch(e){storageOk=false;}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));storageOk=true;}catch(e){storageOk=false;}syncSoon();}
@@ -551,6 +552,13 @@ function mergeEntries(list,legacy){const seen=new Set(S.log.map(a=>a[0]+"|"+a[2]
     if(legacy){id=mapLegacyId(id);g=a[1]?2:0;}else{g=Number(a[1]);g=g===2?2:(g===1?1:0);}
     const k=id+"|"+t;if(seen.has(k)||isVoidE(id,t))return;seen.add(k);S.log.push([id,g,t,String(a[3]||"")]);added++;});
   if(added)S.log.sort((x,y)=>x[2]-y[2]);return added;}
+/* 白地図ドリル（chizu.html）の記録を、本体の記録に取りこむ（1.74.0。白地図ドリルを試作から本番にした）。
+   白地図ドリルは、自分の記録（gakushu-chizu-v1）にだけ書く。本体は、それを「cz:番号」という名前で log に足す（白地図ドリルの側は書きかえない）。
+   足した分は、積み上げの輪・きょうの数・解答数に入り、ほかの記録といっしょに同期される。同じ答え（番号と時刻が同じ）は、二重に入らない。
+   ほかの端末から届いた cz: の記録は、白地図ドリルが開いたときに、自分の記録に足す */
+const CZ_KEY="gakushu-chizu-v1";
+function absorbChizu(){try{const o=JSON.parse(localStorage.getItem(CZ_KEY)||"null");if(!o||!Array.isArray(o.log))return 0;
+  return mergeEntries(o.log.filter(a=>Array.isArray(a)&&a.length>=3&&a[0]).map(a=>["cz:"+a[0],a[1],a[2],a[3]]),false);}catch(e){return 0;}}
 function importLegacy(){try{const raw=localStorage.getItem(OLD_KEY);if(!raw)return 0;const o=JSON.parse(raw);if(!o||!Array.isArray(o.attempts))return 0;return mergeEntries(o.attempts,true);}catch(e){return 0;}}
 
 /* ---------- 復習の段階（履歴から毎回計算し直す） ---------- */
@@ -640,7 +648,12 @@ function lapSafe(){const k=S.log.length+"|"+dayKey(Date.now())+"|"+curRound()+"|
 /* 周回にふくまれている語（復習・弱点の段には出さない） */
 function lapCovers(it){return inLap(it)&&(isLapEve()||!lapSafe().has(it.id));}
 /* 積み上げ：前の範囲から、教科を順に（社会→漢字→ことば→…）。前の範囲がなくなったら印つきの語 */
-function stackToday(){const seen=new Set();todayEntries().forEach(a=>{if(a[3]==="back"&&ITEM[a[0]])seen.add(a[0]);});return seen.size;}
+/* 積み上げの輪に入る数（きょう。同じ語は1回だけ）：前の範囲の語（src が back）。
+   1.74.0 から、地理の語は、どこで解いても入れる（回べつの「未回答」「20問」「印つき」も。漢字の練習と出し直しは入れない）。白地図ドリルの問題と、地理の「順位の並べかえ」のセットも入れる */
+let GEO_OID=null;   // 地理の「順位の並べかえ」のセット（log の中では「o:」＋セットの番号）
+function stackToday(){const seen=new Set();if(!GEO_OID)GEO_OID=new Set(SETS.filter(s=>s.geo).map(s=>"o:"+s.id));
+  todayEntries().forEach(a=>{const src=a[3]||"",it=ITEM[a[0]],re=src.slice(-2)===":r";
+  if(it){if(src==="back"||(isGeo(it)&&!re&&src!=="manual"&&src!=="kanji"))seen.add(a[0]);}else if((isCz(a[0])&&!re)||GEO_OID.has(a[0]))seen.add(a[0]);});return seen.size;}
 function stackPool(){const ts=todayStart();const pools=SUBS.map(sub=>pastPool(sub));const out=[];let k=0,more=true;
   while(more){more=false;pools.forEach(p=>{if(k<p.length){out.push(p[k]);more=true;}});k++;}
   if(out.length)return {list:out,kind:"past",pools};
@@ -1208,7 +1221,7 @@ function render(){const inSess=!!view.sess;
   if(view.tab==="home")renderHome();else if(view.tab==="units")renderUnits();else if(view.tab==="order")renderOrder();else if(view.tab==="tips")renderTips();else if(view.tab==="badges")renderBadges();else if(view.tab==="mock")renderMock();else renderNotes();}
 function updateCounts(){$("#hdRange").textContent=curVol()+" 第"+curRound()+"回";
   $("#cntNew").textContent=newList().length;$("#cntDue").textContent=reviewLeft();
-  $("#cntToday").textContent=todayEntries().filter(a=>ITEM[a[0]]).length;}
+  $("#cntToday").textContent=todayEntries().filter(a=>ITEM[a[0]]||isCz(a[0])).length;}
 
 /* ======================================================
    きょう
@@ -1323,12 +1336,11 @@ function startGeo(kind){const n=cfg("chunk");
   if(kind==="kanji"){const ids=kanjiList(true).slice(0,n).map(it=>it.id);if(ids.length)startSession(ids,{src:"kanji",title:"地理の漢字の練習",kanji:true});return;}
   const l=(kind==="new"?geoNew():geoDue()).slice(0,n);if(!l.length){view.sess=null;render();return;}
   startSession(arrange(l).map(it=>it.id),kind==="new"?{src:"back",title:"地理　新しい問題",geo:"new"}:{src:"back",re:"review",title:"地理の復習",geo:"rev"});}
-/* 白地図ドリル（chizu.html）で、きょう解いた問題の数。記録は白地図ドリルの側（同じ端末のこのブラウザ）にある */
-function chizuToday(){try{const o=JSON.parse(localStorage.getItem("gakushu-chizu-v1")||"null");if(!o||!Array.isArray(o.log))return 0;const ts=todayStart(),seen=new Set();
-  o.log.forEach(a=>{if(Array.isArray(a)&&a[2]>=ts&&a[2]>=GEO_VOID_BEFORE&&String(a[3]||"").slice(-2)!==":r")seen.add(a[0]);});return seen.size;}catch(e){return 0;}}
+/* 白地図ドリル（chizu.html）で、きょう解いた問題の数（同じ問題は1回。同じ日のやり直しは数えない）。1.74.0 から、本体の記録に取りこんだ分（cz:）で数える */
+function chizuToday(){const seen=new Set();todayEntries().forEach(a=>{if(isCz(a[0])&&String(a[3]||"").slice(-2)!==":r")seen.add(a[0]);});return seen.size;}
 /* 地理の画面（1.67.0）。「きょうやること」の4つ目のボタン「地理」を押すと出る。社会・漢字・ことばのメニューと同じ形にした */
 const geoName=u=>(u.round<=-101&&u.round>=-119?"第"+(-u.round-100)+"回 ":"資料 ")+(u.bn||u.short);
-function geoToday(){const s=new Set();todayEntries().forEach(a=>{const it=ITEM[a[0]];if(it&&isGeo(it))s.add(a[0]);});return s.size;}
+function geoToday(){const s=new Set();todayEntries().forEach(a=>{const it=ITEM[a[0]];if((it&&isGeo(it))||(isCz(a[0])&&String(a[3]||"").slice(-2)!==":r"))s.add(a[0]);});return s.size;}   // 白地図ドリルの分もふくむ（1.74.0）
 function geoCatBtn(){if(!GEO_UNITS.length)return "";const n=geoToday(),goal=cfg("chunk"),nw=geoNew(),done=n>=goal,first=nw.length?UNIT[nw[0].u]:null;
   return '<button class="catb'+(done?" done":"")+'" data-cat="地理"><b>地理</b><span class="small">'+(done?'<span class="grn">きょうの目安 '+goal+'問は、おわり ✓</span><br><span class="muted">きょう '+n+'問といた</span>':'きょう '+n+' / '+goal+'問'+(first?'・'+esc(geoName(first)):''))+'</span><span class="go">▶</span></button>';}
 function renderGeo(){const el=$("#tab-home");const nw=geoNew(),du=geoDue(),ts=todayStart(),kj=kanjiList(true).length,n=cfg("chunk"),td=geoToday();
@@ -1355,7 +1367,7 @@ function renderGeo(){const el=$("#tab-home");const nw=geoNew(),du=geoDue(),ts=to
   h+='<div class="grph">進み具合</div><div class="rows">'+(cur.length?cur:ps).map(prow).join("")+'</div>'
     +(oth.length?'<details class="mt" id="gMore"><summary class="muted small" style="cursor:pointer;padding:6px 0">まだ始めていない単元（'+oth.length+'）</summary><div class="rows mt">'+oth.map(prow).join("")+'</div></details>':"")
     +'<p class="small mt"><a href="chizu.html">白地図ドリルのメニュー（地方をえらぶ・実力チェック）を開く</a></p></div>';
-  h+='<p class="muted small mt">問題を見て、答えを<b>紙に書いてから</b>「答えを見る」。漢字だけまちがえたら△にする。点線のボタンは、やりたいときにやる練習。地理で解いた数は「積み上げ」の輪に入る。</p>';
+  h+='<p class="muted small mt">問題を見て、答えを<b>紙に書いてから</b>「答えを見る」。漢字だけまちがえたら△にする。点線のボタンは、やりたいときにやる練習。地理で解いた数は「積み上げ」の輪に入る（回べつで解いた分・地図タイムで解いた分もふくむ）。</p>';
   el.innerHTML=h;
   $("#cBack").addEventListener("click",()=>{view.cat=null;scrollTop();renderHome();});
   [["#gNew","new"],["#gRev","rev"],["#gKanji","kanji"],["#gChart","chart"]].forEach(x=>{const b=$(x[0]);if(b)b.addEventListener("click",()=>{view.banner="";startGeo(x[1]);});});
@@ -1604,7 +1616,7 @@ const pad2=n=>String(n).padStart(2,"0");
 function dayKey(t){const d=new Date(t);return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate());}
 function keyMs(k){return new Date(k+"T00:00:00").getTime();}
 function mdText(k){const p=k.split("-");return Number(p[1])+"月"+Number(p[2])+"日";}
-function isAns(a){return !!ITEM[a[0]]&&a[3]!=="manual";}
+function isAns(a){return (!!ITEM[a[0]]||isCz(a[0]))&&a[3]!=="manual";}   // 白地図ドリルの答えも、答えに数える（1.74.0）
 
 /* きょうの3つの輪 */
 function rings(){const ts=todayStart();const r=curRound();let nDone=0;
@@ -2298,6 +2310,7 @@ document.addEventListener("keydown",e=>{if(!CD.viewer)return;if(e.key==="Escape"
 load();
 const firstRun=!S.meta.startedAt;
 const addedOld=importLegacy();
+const addedCz=absorbChizu();   // 白地図ドリルで解いた分（1.74.0）
 /* 新しい回が入ったら、今週の回を進める。
    「今週の回」を手で選んであっても、それがその時点の最新の回だったなら、新しい最新の回に合わせる（前の回を選び直してあるときは動かさない） */
 (function(){const mx=ROUNDS[ROUNDS.length-1];const seen=Number(S.meta.maxRound)||0;const cur=S.cfg?Number(S.cfg.round):NaN;
@@ -2309,16 +2322,21 @@ rebuild();
 const badgeIntro=!S.meta.badgeFrom;
 if(badgeIntro)S.meta.badgeFrom=todayStart();
 const badgeCh=checkBadges();
-if(addedOld||firstRun||badgeIntro||badgeCh||voidDropped)save();
+if(addedOld||addedCz||firstRun||badgeIntro||badgeCh||voidDropped)save();
 cardInit();
 render();
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!view.sess){if(checkBadges())save();render();}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)reconcile();else syncWake();});
 window.addEventListener("pagehide",()=>reconcile());
 window.addEventListener("pageshow",e=>{if(e.persisted)syncWake();});
+/* 白地図ドリルからもどって来たとき・別のタブで白地図ドリルを解いたとき：その分を取りこんで、輪と数を出し直す（1.74.0） */
+function chizuIn(){if(absorbChizu())afterRemote();}
+window.addEventListener("pageshow",e=>{if(e.persisted)chizuIn();});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)chizuIn();});
+window.addEventListener("storage",e=>{if(e.key===CZ_KEY)chizuIn();});
 window.addEventListener("online",syncWake);window.addEventListener("offline",()=>paintSync());
 syncStart();
-window.__drill={isVoidE,GEO_VOID_BEFORE,chizuToday,geoNew,geoDue,startGeo,isGeo,kanjiList,weakList,focusList,socTestWeek,socParts,weekStart,reviewLeft,revS,revPick,revParts,startReview,lapGate,lap1Rounds,deepK,revN,unitItems,lapRound,descItems,moreDue,startMore,reviewPlan,pastPool,smpStatus,smpVisible,stackPool,stackToday,stackOpen,isHof,lapState,lapSafe,isLapEve,startLap,inLap,SECRETS,startSession,PAST_UNITS,setsForUnit,backOrder,dcards:{DCARDS,dcardHtml,unitDeck},cards:{CD,cardFor,openCardViewer,closeCardViewer,get ITEM_CARDS(){return ITEM_CARDS;},get CARD(){return CARD;}},todayMissed,arrange,isRnd,todaySteps,sync:{SY,reconcile,stateDiff,mergeState,syncStart},weeklyBests,openSheet,closeSheet,MOCKS,get view(){return view;},fx:{CE,openCele,playFx,badgeRank,get actx(){return actx;},get ids(){return fxIds;}},rings,badgeDefs,checkBadges,streakInfo,achievedFn,dayKey,nextTest,testList,backlogList,get S(){return S;},get ST(){return ST;},rebuild,applyEntry,newList,dueList,weakList,kanjiList,deckList,deckLeft,inDeck,applyItemFilter,CARD_IDS,TEST_IDS,get ITEMS(){return ITEMS;},ALL_ITEMS,mergeEntries,exportText,cfg,reviewQuota,focus:{fsrsAll,focusList,focusAt,focusR,focusRangeName,focusIn,startFocus,startDeep,reGap,reCleared,catMenu,kumiName,subRound,curUnsolved,SKIP:()=>SKIP}};
+window.__drill={isCz,absorbChizu,isAns,rings,isVoidE,GEO_VOID_BEFORE,chizuToday,geoNew,geoDue,startGeo,isGeo,kanjiList,weakList,focusList,socTestWeek,socParts,weekStart,reviewLeft,revS,revPick,revParts,startReview,lapGate,lap1Rounds,deepK,revN,unitItems,lapRound,descItems,moreDue,startMore,reviewPlan,pastPool,smpStatus,smpVisible,stackPool,stackToday,stackOpen,isHof,lapState,lapSafe,isLapEve,startLap,inLap,SECRETS,startSession,PAST_UNITS,setsForUnit,backOrder,dcards:{DCARDS,dcardHtml,unitDeck},cards:{CD,cardFor,openCardViewer,closeCardViewer,get ITEM_CARDS(){return ITEM_CARDS;},get CARD(){return CARD;}},todayMissed,arrange,isRnd,todaySteps,sync:{SY,reconcile,stateDiff,mergeState,syncStart},weeklyBests,openSheet,closeSheet,MOCKS,get view(){return view;},fx:{CE,openCele,playFx,badgeRank,get actx(){return actx;},get ids(){return fxIds;}},rings,badgeDefs,checkBadges,streakInfo,achievedFn,dayKey,nextTest,testList,backlogList,get S(){return S;},get ST(){return ST;},rebuild,applyEntry,newList,dueList,weakList,kanjiList,deckList,deckLeft,inDeck,applyItemFilter,CARD_IDS,TEST_IDS,get ITEMS(){return ITEMS;},ALL_ITEMS,mergeEntries,exportText,cfg,reviewQuota,focus:{fsrsAll,focusList,focusAt,focusR,focusRangeName,focusIn,startFocus,startDeep,reGap,reCleared,catMenu,kumiName,subRound,curUnsolved,SKIP:()=>SKIP}};
 })();
 
 </script>
